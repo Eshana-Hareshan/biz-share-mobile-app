@@ -1,180 +1,395 @@
-import { Image } from 'expo-image';
-import { SymbolView } from 'expo-symbols';
-import { Platform, Pressable, ScrollView, StyleSheet } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ExternalLink } from '@/components/external-link';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Collapsible } from '@/components/ui/collapsible';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
+import React, { useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TextInput,
+  TouchableOpacity,
+  Image,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
-export default function TabTwoScreen() {
-  const safeAreaInsets = useSafeAreaInsets();
-  const insets = {
-    ...safeAreaInsets,
-    bottom: safeAreaInsets.bottom + BottomTabInset + Spacing.three,
-  };
-  const theme = useTheme();
+const categories = [
+  'All',
+  'Food',
+  'Fashion',
+  'Technology',
+  'Beauty',
+  'Education',
+  'Services',
+];
 
-  const contentPlatformStyle = Platform.select({
-    android: {
-      paddingTop: insets.top,
-      paddingLeft: insets.left,
-      paddingRight: insets.right,
-      paddingBottom: insets.bottom,
-    },
-    web: {
-      paddingTop: Spacing.six,
-      paddingBottom: Spacing.four,
-    },
+const businessData = [
+  {
+    id: '1',
+    name: 'Green Leaf Restaurant',
+    category: 'Food & Beverage',
+    location: 'Panadura',
+    rating: '4.8',
+    image:
+      'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=600',
+  },
+  {
+    id: '2',
+    name: 'Urban Fashion',
+    category: 'Fashion',
+    location: 'Colombo',
+    rating: '4.9',
+    image:
+      'https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=600',
+  },
+  {
+    id: '3',
+    name: 'Tech World',
+    category: 'Technology',
+    location: 'Moratuwa',
+    rating: '4.7',
+    image:
+      'https://images.unsplash.com/photo-1498049794561-7780e7231661?w=600',
+  },
+  {
+    id: '4',
+    name: 'Beauty House',
+    category: 'Beauty',
+    location: 'Kalutara',
+    rating: '4.6',
+    image:
+      'https://images.unsplash.com/photo-1560066984-138dadb4c035?w=600',
+  },
+];
+
+export default function ExploreScreen() {
+  const [search, setSearch] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('All');
+
+  const filteredBusinesses = businessData.filter((business) => {
+    const matchesSearch =
+      business.name.toLowerCase().includes(search.toLowerCase()) ||
+      business.category.toLowerCase().includes(search.toLowerCase()) ||
+      business.location.toLowerCase().includes(search.toLowerCase());
+
+    const matchesCategory =
+      selectedCategory === 'All' ||
+      business.category.toLowerCase().includes(
+        selectedCategory.toLowerCase()
+      );
+
+    return matchesSearch && matchesCategory;
   });
 
   return (
-    <ScrollView
-      style={[styles.scrollView, { backgroundColor: theme.background }]}
-      contentInset={insets}
-      contentContainerStyle={[styles.contentContainer, contentPlatformStyle]}>
-      <ThemedView style={styles.container}>
-        <ThemedView style={styles.titleContainer}>
-          <ThemedText type="subtitle">Explore</ThemedText>
-          <ThemedText style={styles.centerText} themeColor="textSecondary">
-            This starter app includes example{'\n'}code to help you get started.
-          </ThemedText>
+    <SafeAreaView style={styles.container}>
+      <ScrollView showsVerticalScrollIndicator={false}>
+        {/* Header */}
+        <View style={styles.header}>
+          <Text style={styles.title}>Discover</Text>
+          <Text style={styles.subtitle}>
+            Find businesses and products you love.
+          </Text>
+        </View>
 
-          <ExternalLink href="https://docs.expo.dev" asChild>
-            <Pressable style={({ pressed }) => pressed && styles.pressed}>
-              <ThemedView type="backgroundElement" style={styles.linkButton}>
-                <ThemedText type="link">Expo documentation</ThemedText>
-                <SymbolView
-                  tintColor={theme.text}
-                  name={{ ios: 'arrow.up.right.square', android: 'link', web: 'link' }}
-                  size={12}
+        {/* Search */}
+        <View style={styles.searchContainer}>
+          <Text style={styles.searchIcon}>⌕</Text>
+          <TextInput
+            placeholder="Search businesses, products..."
+            placeholderTextColor="#999999"
+            value={search}
+            onChangeText={setSearch}
+            style={styles.searchInput}
+          />
+        </View>
+
+        {/* Categories */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Categories</Text>
+
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.categoryList}
+          >
+            {categories.map((category) => (
+              <TouchableOpacity
+                key={category}
+                onPress={() => setSelectedCategory(category)}
+                style={[
+                  styles.categoryButton,
+                  selectedCategory === category &&
+                    styles.selectedCategory,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.categoryText,
+                    selectedCategory === category &&
+                      styles.selectedCategoryText,
+                  ]}
+                >
+                  {category}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        </View>
+
+        {/* Location */}
+        <TouchableOpacity style={styles.locationContainer}>
+          <Text style={styles.locationIcon}>📍</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.locationLabel}>Your location</Text>
+            <Text style={styles.locationText}>
+              Select your preferred location
+            </Text>
+          </View>
+          <Text style={styles.changeText}>Change</Text>
+        </TouchableOpacity>
+
+        {/* Business Results */}
+        <View style={styles.section}>
+          <View style={styles.resultHeader}>
+            <Text style={styles.sectionTitle}>Explore businesses</Text>
+            <Text style={styles.resultCount}>
+              {filteredBusinesses.length} results
+            </Text>
+          </View>
+
+          {filteredBusinesses.length === 0 ? (
+            <View style={styles.emptyContainer}>
+              <Text style={styles.emptyIcon}>🔍</Text>
+              <Text style={styles.emptyTitle}>No businesses found</Text>
+              <Text style={styles.emptyText}>
+                Try another search or category.
+              </Text>
+            </View>
+          ) : (
+            filteredBusinesses.map((business) => (
+              <TouchableOpacity
+                key={business.id}
+                style={styles.businessCard}
+              >
+                <Image
+                  source={{ uri: business.image }}
+                  style={styles.businessImage}
                 />
-              </ThemedView>
-            </Pressable>
-          </ExternalLink>
-        </ThemedView>
 
-        <ThemedView style={styles.sectionsWrapper}>
-          <Collapsible title="File-based routing">
-            <ThemedText type="small">
-              This app has two screens: <ThemedText type="code">src/app/index.tsx</ThemedText> and{' '}
-              <ThemedText type="code">src/app/explore.tsx</ThemedText>
-            </ThemedText>
-            <ThemedText type="small">
-              The layout file in <ThemedText type="code">src/app/_layout.tsx</ThemedText> sets up
-              the tab navigator.
-            </ThemedText>
-            <ExternalLink href="https://docs.expo.dev/router/introduction">
-              <ThemedText type="linkPrimary">Learn more</ThemedText>
-            </ExternalLink>
-          </Collapsible>
+                <View style={styles.businessDetails}>
+                  <View style={styles.nameRow}>
+                    <Text style={styles.businessName}>
+                      {business.name}
+                    </Text>
+                    <Text style={styles.rating}>
+                      ★ {business.rating}
+                    </Text>
+                  </View>
 
-          <Collapsible title="Android, iOS, and web support">
-            <ThemedView type="backgroundElement" style={styles.collapsibleContent}>
-              <ThemedText type="small">
-                You can open this project on Android, iOS, and the web. To open the web version,
-                press <ThemedText type="smallBold">w</ThemedText> in the terminal running this
-                project.
-              </ThemedText>
-              <Image
-                source={require('@/assets/images/tutorial-web.png')}
-                style={styles.imageTutorial}
-              />
-            </ThemedView>
-          </Collapsible>
+                  <Text style={styles.businessCategory}>
+                    {business.category}
+                  </Text>
 
-          <Collapsible title="Images">
-            <ThemedText type="small">
-              For static images, you can use the <ThemedText type="code">@2x</ThemedText> and{' '}
-              <ThemedText type="code">@3x</ThemedText> suffixes to provide files for different
-              screen densities.
-            </ThemedText>
-            <Image source={require('@/assets/images/react-logo.png')} style={styles.imageReact} />
-            <ExternalLink href="https://reactnative.dev/docs/images">
-              <ThemedText type="linkPrimary">Learn more</ThemedText>
-            </ExternalLink>
-          </Collapsible>
+                  <Text style={styles.businessLocation}>
+                    📍 {business.location}
+                  </Text>
 
-          <Collapsible title="Light and dark mode components">
-            <ThemedText type="small">
-              This template has light and dark mode support. The{' '}
-              <ThemedText type="code">useColorScheme()</ThemedText> hook lets you inspect what the
-              user&apos;s current color scheme is, and so you can adjust UI colors accordingly.
-            </ThemedText>
-            <ExternalLink href="https://docs.expo.dev/develop/user-interface/color-themes/">
-              <ThemedText type="linkPrimary">Learn more</ThemedText>
-            </ExternalLink>
-          </Collapsible>
+                  <View style={styles.viewProfileButton}>
+                    <Text style={styles.viewProfileText}>
+                      View business
+                    </Text>
+                  </View>
+                </View>
+              </TouchableOpacity>
+            ))
+          )}
+        </View>
 
-          <Collapsible title="Animations">
-            <ThemedText type="small">
-              This template includes an example of an animated component. The{' '}
-              <ThemedText type="code">src/components/ui/collapsible.tsx</ThemedText> component uses
-              the powerful <ThemedText type="code">react-native-reanimated</ThemedText> library to
-              animate opening this hint.
-            </ThemedText>
-          </Collapsible>
-        </ThemedView>
-        {Platform.OS === 'web' && <WebBadge />}
-      </ThemedView>
-    </ScrollView>
+        <View style={{ height: 30 }} />
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  scrollView: {
+  container: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+  },
+  header: {
+    paddingHorizontal: 20,
+    paddingTop: 15,
+    paddingBottom: 20,
+  },
+  title: {
+    fontSize: 27,
+    fontWeight: '800',
+    color: '#172B24',
+  },
+  subtitle: {
+    fontSize: 13,
+    color: '#888888',
+    marginTop: 7,
+  },
+  searchContainer: {
+    height: 53,
+    marginHorizontal: 20,
+    backgroundColor: '#F5F7F5',
+    borderRadius: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 15,
+  },
+  searchIcon: {
+    fontSize: 25,
+    color: '#777777',
+    marginRight: 10,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 13,
+    color: '#172B24',
+  },
+  section: {
+    marginTop: 27,
+  },
+  sectionTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#172B24',
+  },
+  categoryList: {
+    marginTop: 15,
+    paddingLeft: 20,
+  },
+  categoryButton: {
+    paddingHorizontal: 17,
+    paddingVertical: 10,
+    backgroundColor: '#F3F6F3',
+    borderRadius: 20,
+    marginRight: 9,
+  },
+  selectedCategory: {
+    backgroundColor: '#159B62',
+  },
+  categoryText: {
+    color: '#555555',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  selectedCategoryText: {
+    color: '#FFFFFF',
+  },
+  locationContainer: {
+    marginHorizontal: 20,
+    marginTop: 25,
+    padding: 15,
+    backgroundColor: '#F0F7F2',
+    borderRadius: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  locationIcon: {
+    fontSize: 22,
+    marginRight: 12,
+  },
+  locationLabel: {
+    fontSize: 11,
+    color: '#888888',
+  },
+  locationText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#172B24',
+    marginTop: 4,
+  },
+  changeText: {
+    color: '#159B62',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  resultHeader: {
+    paddingHorizontal: 20,
+    marginBottom: 15,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  resultCount: {
+    fontSize: 11,
+    color: '#999999',
+  },
+  businessCard: {
+    marginHorizontal: 20,
+    marginBottom: 15,
+    borderRadius: 15,
+    borderWidth: 1,
+    borderColor: '#EEEEEE',
+    overflow: 'hidden',
+    backgroundColor: '#FFFFFF',
+  },
+  businessImage: {
+    width: '100%',
+    height: 155,
+    backgroundColor: '#F1F4F1',
+  },
+  businessDetails: {
+    padding: 13,
+  },
+  nameRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  businessName: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#172B24',
     flex: 1,
   },
-  contentContainer: {
-    flexDirection: 'row',
-    justifyContent: 'center',
+  rating: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#D69B28',
   },
-  container: {
-    maxWidth: MaxContentWidth,
-    flexGrow: 1,
+  businessCategory: {
+    fontSize: 12,
+    color: '#888888',
+    marginTop: 7,
   },
-  titleContainer: {
-    gap: Spacing.three,
+  businessLocation: {
+    fontSize: 11,
+    color: '#777777',
+    marginTop: 7,
+  },
+  viewProfileButton: {
+    alignSelf: 'flex-start',
+    marginTop: 12,
+    paddingHorizontal: 15,
+    paddingVertical: 8,
+    borderRadius: 9,
+    backgroundColor: '#EAF6EE',
+  },
+  viewProfileText: {
+    fontSize: 11,
+    color: '#159B62',
+    fontWeight: '700',
+  },
+  emptyContainer: {
     alignItems: 'center',
-    paddingHorizontal: Spacing.four,
-    paddingVertical: Spacing.six,
+    paddingVertical: 45,
   },
-  centerText: {
-    textAlign: 'center',
+  emptyIcon: {
+    fontSize: 35,
   },
-  pressed: {
-    opacity: 0.7,
+  emptyTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#172B24',
+    marginTop: 12,
   },
-  linkButton: {
-    flexDirection: 'row',
-    paddingHorizontal: Spacing.four,
-    paddingVertical: Spacing.two,
-    borderRadius: Spacing.five,
-    justifyContent: 'center',
-    gap: Spacing.one,
-    alignItems: 'center',
-  },
-  sectionsWrapper: {
-    gap: Spacing.five,
-    paddingHorizontal: Spacing.four,
-    paddingTop: Spacing.three,
-  },
-  collapsibleContent: {
-    alignItems: 'center',
-  },
-  imageTutorial: {
-    width: '100%',
-    aspectRatio: 296 / 171,
-    borderRadius: Spacing.three,
-    marginTop: Spacing.two,
-  },
-  imageReact: {
-    width: 100,
-    height: 100,
-    alignSelf: 'center',
+  emptyText: {
+    fontSize: 12,
+    color: '#999999',
+    marginTop: 6,
   },
 });
