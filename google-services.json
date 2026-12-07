@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "19049226685",
+    "project_id": "bizshare-92d49",
+    "storage_bucket": "bizshare-92d49.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:19049226685:android:3c897e776c261b8cf932d4",
+        "android_client_info": {
+          "package_name": "com.eshana.bizshare"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "19049226685-t1i0gp2m1qkfbfbjulirmfq4j306hocs.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCoJ8cAIwixDxFUIbd3DVWY8mKmuTqkRWc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "19049226685-t1i0gp2m1qkfbfbjulirmfq4j306hocs.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
