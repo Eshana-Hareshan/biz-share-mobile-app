@@ -1,3 +1,4 @@
+
 require("dotenv").config();
 
 const express = require("express");
@@ -81,8 +82,11 @@ const hashOtp = (email, otp) =>
 const isValidEmail = (email) =>
   /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
+const generateOtp = () =>
+  crypto.randomInt(100000, 1000000).toString();
+
 // ==========================================
-// 5. REGISTRATION VALIDATION
+// 5. VALIDATION
 // ==========================================
 
 const validateRegistration = (name, email, password) => {
@@ -105,8 +109,90 @@ const validateRegistration = (name, email, password) => {
   return null;
 };
 
+const validatePasswordReset = (email, otp, newPassword) => {
+  if (
+    typeof email !== "string" ||
+    typeof otp !== "string" ||
+    typeof newPassword !== "string"
+  ) {
+    return "Please provide valid password reset details.";
+  }
+
+  if (!isValidEmail(email.trim())) {
+    return "Please enter a valid email address.";
+  }
+
+  if (!/^\d{6}$/.test(otp)) {
+    return "Please enter a valid 6-digit OTP.";
+  }
+
+  if (newPassword.length < 6 || newPassword.length > 128) {
+    return "New password must contain between 6 and 128 characters.";
+  }
+
+  return null;
+};
+
 // ==========================================
-// 6. TEST BACKEND
+// 6. SEND OTP EMAIL
+// ==========================================
+
+const sendOtpEmail = async (email, otp, purpose) => {
+  const isPasswordReset = purpose === "password-reset";
+
+  const subject = isPasswordReset
+    ? "Your BizShare password reset code"
+    : "Your BizShare verification code";
+
+  const heading = isPasswordReset
+    ? "Reset your BizShare password"
+    : "Welcome to BizShare!";
+
+  const description = isPasswordReset
+    ? "Use this code to reset your password:"
+    : "Use this code to verify your email address:";
+
+  await transporter.sendMail({
+    from: `BizShare <${process.env.GMAIL_USER}>`,
+    to: email,
+    subject,
+
+    text: `
+${heading}
+
+${description}
+
+Your OTP is ${otp}.
+
+This code expires in 5 minutes.
+
+Do not share this code with anyone.
+    `,
+
+    html: `
+      <div style="font-family:Arial,sans-serif;max-width:500px;margin:auto;padding:25px">
+        <h2 style="color:#159B62">${heading}</h2>
+
+        <p>${description}</p>
+
+        <h1 style="letter-spacing:8px;color:#159B62">
+          ${otp}
+        </h1>
+
+        <p>This code expires in 5 minutes.</p>
+
+        <p>Please do not share this code with anyone.</p>
+
+        <p style="color:#777;font-size:12px">
+          If you did not request this code, you can ignore this email.
+        </p>
+      </div>
+    `,
+  });
+};
+
+// ==========================================
+// 7. TEST BACKEND
 // ==========================================
 
 app.get("/", (req, res) => {
@@ -117,7 +203,7 @@ app.get("/", (req, res) => {
 });
 
 // ==========================================
-// 7. REQUEST OTP
+// 8. REQUEST REGISTRATION OTP
 // ==========================================
 
 app.post("/api/auth/request-otp", async (req, res) => {
@@ -139,7 +225,7 @@ app.post("/api/auth/request-otp", async (req, res) => {
 
     const normalizedEmail = email.trim().toLowerCase();
 
-    // Check existing Firebase account
+    // Check whether the email is already registered
     try {
       await auth.getUserByEmail(normalizedEmail);
 
@@ -153,18 +239,13 @@ app.post("/api/auth/request-otp", async (req, res) => {
       }
     }
 
-    // Generate secure 6-digit OTP
-    const otp = crypto
-      .randomInt(100000, 1000000)
-      .toString();
-
+    const otp = generateOtp();
     const docId = emailDocumentId(normalizedEmail);
 
     const otpRef = db
       .collection("emailOtps")
       .doc(docId);
 
-    // Save OTP hash and enforce resend cooldown
     const canSend = await db.runTransaction(
       async (transaction) => {
         const snapshot = await transaction.get(otpRef);
@@ -198,37 +279,12 @@ app.post("/api/auth/request-otp", async (req, res) => {
       });
     }
 
-    // Send OTP email
     try {
-      await transporter.sendMail({
-        from: `BizShare <${process.env.GMAIL_USER}>`,
-        to: normalizedEmail,
-        subject: "Your BizShare verification code",
-
-        text: `
-Your BizShare verification code is ${otp}.
-
-This code expires in 5 minutes.
-
-Do not share this code with anyone.
-        `,
-
-        html: `
-          <div style="font-family:Arial,sans-serif;max-width:500px;margin:auto;padding:25px">
-            <h2 style="color:#159B62">Welcome to BizShare!</h2>
-
-            <p>Use this code to verify your email address:</p>
-
-            <h1 style="letter-spacing:8px;color:#159B62">
-              ${otp}
-            </h1>
-
-            <p>This code expires in 5 minutes.</p>
-
-            <p>Please do not share this code with anyone.</p>
-          </div>
-        `,
-      });
+      await sendOtpEmail(
+        normalizedEmail,
+        otp,
+        "registration"
+      );
     } catch (mailError) {
       await otpRef.delete();
       throw mailError;
@@ -240,7 +296,7 @@ Do not share this code with anyone.
     });
 
   } catch (error) {
-    console.error("Request OTP error:", error);
+    console.error("Request registration OTP error:", error);
 
     return res.status(500).json({
       success: false,
@@ -250,7 +306,7 @@ Do not share this code with anyone.
 });
 
 // ==========================================
-// 8. VERIFY OTP AND CREATE ACCOUNT
+// 9. VERIFY REGISTRATION OTP
 // ==========================================
 
 app.post("/api/auth/verify-otp", async (req, res) => {
@@ -280,14 +336,12 @@ app.post("/api/auth/verify-otp", async (req, res) => {
     }
 
     const normalizedEmail = email.trim().toLowerCase();
-
     const docId = emailDocumentId(normalizedEmail);
 
     const otpRef = db
       .collection("emailOtps")
       .doc(docId);
 
-    // Verify OTP transactionally
     const verification = await db.runTransaction(
       async (transaction) => {
         const snapshot = await transaction.get(otpRef);
@@ -353,7 +407,7 @@ app.post("/api/auth/verify-otp", async (req, res) => {
       });
     }
 
-    // Create Firebase Authentication account
+    // Create Firebase account
     createdUser = await auth.createUser({
       email: normalizedEmail,
       password,
@@ -361,7 +415,7 @@ app.post("/api/auth/verify-otp", async (req, res) => {
       emailVerified: true,
     });
 
-    // Create Firestore user profile
+    // Create Firestore profile
     await db
       .collection("users")
       .doc(createdUser.uid)
@@ -380,9 +434,8 @@ app.post("/api/auth/verify-otp", async (req, res) => {
     });
 
   } catch (error) {
-    console.error("Verify OTP error:", error);
+    console.error("Verify registration OTP error:", error);
 
-    // Clean up account if Firestore profile creation failed
     if (createdUser) {
       try {
         await auth.deleteUser(createdUser.uid);
@@ -406,7 +459,251 @@ app.post("/api/auth/verify-otp", async (req, res) => {
 });
 
 // ==========================================
-// 9. START SERVER
+// 10. REQUEST PASSWORD RESET OTP
+// ==========================================
+
+app.post(
+  "/api/auth/request-password-reset-otp",
+  async (req, res) => {
+    try {
+      const { email } = req.body;
+
+      if (
+        typeof email !== "string" ||
+        !isValidEmail(email.trim())
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Please enter a valid email address.",
+        });
+      }
+
+      const normalizedEmail = email.trim().toLowerCase();
+
+      // Find existing Firebase account
+      let existingUser;
+
+      try {
+        existingUser = await auth.getUserByEmail(
+          normalizedEmail
+        );
+      } catch (error) {
+        if (error.code === "auth/user-not-found") {
+          return res.status(404).json({
+            success: false,
+            message: "No account found with this email address.",
+          });
+        }
+
+        throw error;
+      }
+
+      const otp = generateOtp();
+      const docId = emailDocumentId(normalizedEmail);
+
+      // Separate collection for password reset
+      const otpRef = db
+        .collection("passwordResetOtps")
+        .doc(docId);
+
+      const canSend = await db.runTransaction(
+        async (transaction) => {
+          const snapshot = await transaction.get(otpRef);
+
+          if (snapshot.exists) {
+            const previous = snapshot.data();
+
+            if (
+              Date.now() - previous.lastSentAt <
+              RESEND_COOLDOWN
+            ) {
+              return false;
+            }
+          }
+
+          transaction.set(otpRef, {
+            uid: existingUser.uid,
+            otpHash: hashOtp(normalizedEmail, otp),
+            expiresAt: Date.now() + OTP_EXPIRY,
+            lastSentAt: Date.now(),
+            attempts: 0,
+            consumedAt: null,
+          });
+
+          return true;
+        }
+      );
+
+      if (!canSend) {
+        return res.status(429).json({
+          success: false,
+          message: "Please wait 60 seconds before requesting another OTP.",
+        });
+      }
+
+      try {
+        await sendOtpEmail(
+          normalizedEmail,
+          otp,
+          "password-reset"
+        );
+      } catch (mailError) {
+        await otpRef.delete();
+        throw mailError;
+      }
+
+      return res.status(200).json({
+        success: true,
+        message: "Password reset OTP sent to your registered email.",
+      });
+
+    } catch (error) {
+      console.error("Password reset OTP error:", error);
+
+      return res.status(500).json({
+        success: false,
+        message: "Unable to send password reset OTP.",
+      });
+    }
+  }
+);
+
+// ==========================================
+// 11. VERIFY OTP AND UPDATE PASSWORD
+// ==========================================
+
+app.post("/api/auth/reset-password", async (req, res) => {
+  try {
+    const { email, otp, newPassword } = req.body;
+
+    const validationError = validatePasswordReset(
+      email,
+      otp,
+      newPassword
+    );
+
+    if (validationError) {
+      return res.status(400).json({
+        success: false,
+        message: validationError,
+      });
+    }
+
+    const normalizedEmail = email.trim().toLowerCase();
+    const docId = emailDocumentId(normalizedEmail);
+
+    const otpRef = db
+      .collection("passwordResetOtps")
+      .doc(docId);
+
+    // Verify OTP and mark it as consumed
+    const verification = await db.runTransaction(
+      async (transaction) => {
+        const snapshot = await transaction.get(otpRef);
+
+        if (!snapshot.exists) {
+          return { status: "NOT_FOUND" };
+        }
+
+        const data = snapshot.data();
+
+        if (Date.now() > data.expiresAt) {
+          transaction.delete(otpRef);
+          return { status: "EXPIRED" };
+        }
+
+        if (data.attempts >= MAX_ATTEMPTS) {
+          transaction.delete(otpRef);
+          return { status: "MAX_ATTEMPTS" };
+        }
+
+        if (data.consumedAt) {
+          return { status: "ALREADY_USED" };
+        }
+
+        const submittedHash = Buffer.from(
+          hashOtp(normalizedEmail, otp),
+          "hex"
+        );
+
+        const storedHash = Buffer.from(
+          data.otpHash,
+          "hex"
+        );
+
+        const matches =
+          submittedHash.length === storedHash.length &&
+          crypto.timingSafeEqual(
+            submittedHash,
+            storedHash
+          );
+
+        if (!matches) {
+          transaction.update(otpRef, {
+            attempts: data.attempts + 1,
+          });
+
+          return { status: "INVALID" };
+        }
+
+        // Prevent the same OTP from being used twice
+        transaction.update(otpRef, {
+          consumedAt: Date.now(),
+        });
+
+        return {
+          status: "VERIFIED",
+          uid: data.uid,
+        };
+      }
+    );
+
+    if (verification.status !== "VERIFIED") {
+      const messages = {
+        NOT_FOUND: "Please request a new password reset OTP.",
+        EXPIRED: "Your OTP has expired. Request another OTP.",
+        MAX_ATTEMPTS: "Too many incorrect attempts. Request a new OTP.",
+        INVALID: "Incorrect OTP. Please try again.",
+        ALREADY_USED: "This OTP has already been used. Request another OTP.",
+      };
+
+      return res.status(400).json({
+        success: false,
+        message: messages[verification.status],
+      });
+    }
+
+    // Update Firebase Authentication password
+    try {
+      await auth.updateUser(verification.uid, {
+        password: newPassword,
+      });
+    } catch (updateError) {
+      // Allow the user to request another OTP if update fails
+      await otpRef.delete();
+      throw updateError;
+    }
+
+    // Delete the used OTP
+    await otpRef.delete();
+
+    return res.status(200).json({
+      success: true,
+      message: "Your password has been changed successfully.",
+    });
+
+  } catch (error) {
+    console.error("Reset password error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to reset your password. Please try again.",
+    });
+  }
+});
+
+// ==========================================
+// 12. START SERVER
 // ==========================================
 
 const PORT = process.env.PORT || 5000;

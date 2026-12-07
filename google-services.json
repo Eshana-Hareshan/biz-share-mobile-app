@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "19049226685-lub9h6vmmthuen5g6vmoldr32rarmr38.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.eshana.bizshare",
+            "certificate_hash": "fe28478ee927ad48824f0b2cf8418d29d789f0c0"
+          }
+        },
+        {
           "client_id": "19049226685-t1i0gp2m1qkfbfbjulirmfq4j306hocs.apps.googleusercontent.com",
           "client_type": 3
         }

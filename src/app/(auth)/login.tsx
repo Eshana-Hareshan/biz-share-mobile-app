@@ -11,19 +11,108 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
+  Alert,
+  ActivityIndicator,
 } from "react-native";
+
 import { Ionicons } from "@expo/vector-icons";
-import { Link } from "expo-router";
+import { Link, useRouter } from "expo-router";
+
+import { loginWithEmail,loginWithGoogle } from "@/services/firebase/auth.service";
 
 export default function LoginScreen() {
+  const router = useRouter();
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
+
+  // Login function
+  const handleLogin = async () => {
+    const normalizedEmail = email.trim().toLowerCase();
+
+    if (!normalizedEmail || !password) {
+      Alert.alert(
+        "Missing Details",
+        "Please enter your email and password."
+      );
+      return;
+    }
+
+    try {
+      setLoading(true);
+
+      await loginWithEmail(normalizedEmail, password);
+
+      router.replace("/(tabs)");
+    } catch (error: any) {
+      console.log("Login error:", error);
+
+      let message = "Unable to log in. Please try again.";
+
+      switch (error.code) {
+        case "auth/invalid-email":
+          message = "Please enter a valid email address.";
+          break;
+
+        case "auth/user-not-found":
+          message = "No account found with this email address.";
+          break;
+
+        case "auth/wrong-password":
+          message = "Incorrect password. Please try again.";
+          break;
+
+        case "auth/invalid-credential":
+          message = "Incorrect email or password.";
+          break;
+
+        case "auth/too-many-requests":
+          message = "Too many attempts. Please try again later.";
+          break;
+      }
+
+      Alert.alert("Login Failed", message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+
+  // Google login function
+  const handleGoogleLogin = async () => {
+    try {
+      setLoading(true);
+
+      const user = await loginWithGoogle();
+
+      if (!user) {
+        return;
+      }
+
+      router.replace("/(tabs)");
+    } catch (error: any) {
+      console.log("Google Login Error:", error);
+
+      Alert.alert(
+        "Google Sign-In Failed",
+        error.message || "Unable to sign in with Google."
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Navigate to Forgot Password OTP screen
+  const handleForgotPassword = () => {
+    router.push("/(auth)/forgot-password");
+  };
 
   return (
     <SafeAreaView style={styles.container}>
-        <StatusBar barStyle="dark-content" />
-        
+      <StatusBar barStyle="dark-content" />
+
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -36,16 +125,24 @@ export default function LoginScreen() {
           {/* Logo */}
           <View style={styles.logoContainer}>
             <View style={styles.logoIcon}>
-              <Ionicons name="storefront" size={35} color="#FFFFFF" />
+              <Ionicons
+                name="storefront"
+                size={35}
+                color="#FFFFFF"
+              />
             </View>
 
             <Text style={styles.logoText}>BizShare</Text>
-            <Text style={styles.tagline}>Create. Share. Discover.</Text>
+
+            <Text style={styles.tagline}>
+              Create. Share. Discover.
+            </Text>
           </View>
 
           {/* Heading */}
           <View style={styles.headingContainer}>
             <Text style={styles.heading}>Welcome Back!</Text>
+
             <Text style={styles.subHeading}>
               Sign in to continue exploring businesses.
             </Text>
@@ -56,7 +153,11 @@ export default function LoginScreen() {
             <Text style={styles.label}>Email Address</Text>
 
             <View style={styles.inputWrapper}>
-              <Ionicons name="mail-outline" size={20} color="#7A8A82" />
+              <Ionicons
+                name="mail-outline"
+                size={20}
+                color="#7A8A82"
+              />
 
               <TextInput
                 style={styles.input}
@@ -76,7 +177,11 @@ export default function LoginScreen() {
             <Text style={styles.label}>Password</Text>
 
             <View style={styles.inputWrapper}>
-              <Ionicons name="lock-closed-outline" size={20} color="#7A8A82" />
+              <Ionicons
+                name="lock-closed-outline"
+                size={20}
+                color="#7A8A82"
+              />
 
               <TextInput
                 style={styles.input}
@@ -92,7 +197,11 @@ export default function LoginScreen() {
                 onPress={() => setShowPassword(!showPassword)}
               >
                 <Ionicons
-                  name={showPassword ? "eye-off-outline" : "eye-outline"}
+                  name={
+                    showPassword
+                      ? "eye-off-outline"
+                      : "eye-outline"
+                  }
                   size={21}
                   color="#7A8A82"
                 />
@@ -101,26 +210,64 @@ export default function LoginScreen() {
           </View>
 
           {/* Forgot Password */}
-          <TouchableOpacity style={styles.forgotContainer}>
-            <Text style={styles.forgotText}>Forgot Password?</Text>
+          <TouchableOpacity
+            style={styles.forgotContainer}
+            onPress={handleForgotPassword}
+          >
+            <Text style={styles.forgotText}>
+              Forgot Password?
+            </Text>
           </TouchableOpacity>
 
           {/* Login Button */}
-          <TouchableOpacity style={styles.loginButton}>
-            <Text style={styles.loginButtonText}>Login</Text>
-            <Ionicons name="arrow-forward" size={20} color="#FFFFFF" />
+          <TouchableOpacity
+            style={[
+              styles.loginButton,
+              loading && styles.disabledButton,
+            ]}
+            onPress={handleLogin}
+            disabled={loading}
+          >
+            {loading ? (
+              <ActivityIndicator color="#FFFFFF" />
+            ) : (
+              <>
+                <Text style={styles.loginButtonText}>
+                  Login
+                </Text>
+
+                <Ionicons
+                  name="arrow-forward"
+                  size={20}
+                  color="#FFFFFF"
+                />
+              </>
+            )}
           </TouchableOpacity>
 
           {/* Divider */}
           <View style={styles.dividerContainer}>
             <View style={styles.divider} />
-            <Text style={styles.dividerText}>OR CONTINUE WITH</Text>
+
+            <Text style={styles.dividerText}>
+              OR CONTINUE WITH
+            </Text>
+
             <View style={styles.divider} />
           </View>
 
           {/* Google Button */}
-          <TouchableOpacity style={styles.googleButton}>
-            <Ionicons name="logo-google" size={21} color="#DB4437" />
+          <TouchableOpacity
+            style={styles.googleButton}
+            onPress={handleGoogleLogin}
+            disabled={loading}
+          >
+            <Ionicons
+              name="logo-google"
+              size={21}
+              color="#DB4437"
+            />
+
             <Text style={styles.googleButtonText}>
               Continue with Google
             </Text>
@@ -134,7 +281,9 @@ export default function LoginScreen() {
 
             <Link href="/(auth)/register" asChild>
               <TouchableOpacity>
-                <Text style={styles.registerLink}>Create Account</Text>
+                <Text style={styles.registerLink}>
+                  Create Account
+                </Text>
               </TouchableOpacity>
             </Link>
           </View>
@@ -239,6 +388,9 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
     fontSize: 16,
     fontWeight: "bold",
+  },
+  disabledButton: {
+    opacity: 0.7,
   },
   dividerContainer: {
     flexDirection: "row",

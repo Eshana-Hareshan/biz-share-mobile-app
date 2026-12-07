@@ -1,3 +1,4 @@
+
 {
   "name": "bizshare",
   "version": "1.0.0",
@@ -6,10 +7,12 @@
     "@expo/ui": "~58.1.0",
     "@expo/vector-icons": "^15.0.2",
     "@react-native-async-storage/async-storage": "2.2.0",
+    "@react-native-google-signin/google-signin": "^17.0.0",
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",
     "expo": "~58.1.1",
     "expo-constants": "~58.0.16",
+    "expo-dev-client": "~58.0.22",
     "expo-device": "~58.0.5",
     "expo-font": "~58.0.12",
     "expo-glass-effect": "~58.0.6",
@@ -38,6 +41,7 @@
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
+    "concurrently": "^10.1.0",
     "typescript": "~6.0.3"
   },
   "scripts": {
@@ -46,7 +50,9 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "server": "node otp-server.js",
+    "dev": "concurrently -k \"npm run server\" \"npm run start\""
   },
   "private": true,
   "description": "This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).",

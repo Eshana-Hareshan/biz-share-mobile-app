@@ -56,3 +56,5 @@ serviceAccountKey.json
 
 # Firebase configuration
 src/services/firebase/config.ts
+
+google-services.json
