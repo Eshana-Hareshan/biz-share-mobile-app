@@ -1,5 +1,5 @@
 
-import React, { useState } from "react";
+import React, { useState, useCallback } from "react";
 import {
   View,
   Text,
@@ -11,22 +11,86 @@ import {
   ActivityIndicator,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useRouter, useFocusEffect } from "expo-router";
 import { useAuth } from "@/context/auth-context";
 import { logoutUser } from "@/services/firebase/auth.service";
+import {
+  getUserProfile,
+  UserProfile,
+} from "@/services/firebase/user.service";
 
 const menuItems = [
-  { id: "1", icon: "🏪", title: "My Businesses", subtitle: "Manage your businesses" },
-  { id: "2", icon: "📦", title: "My Products & Services", subtitle: "Manage your listings" },
-  { id: "3", icon: "📊", title: "Business Analytics", subtitle: "View your business performance" },
-  { id: "4", icon: "⚙️", title: "Settings", subtitle: "Account and preferences" },
-  { id: "5", icon: "❓", title: "Help & Support", subtitle: "Get assistance" },
-  { id: "6", icon: "ℹ️", title: "About BizShare", subtitle: "Learn more about us" },
+  {
+    id: "1",
+    icon: "🏪",
+    title: "My Businesses",
+    subtitle: "Manage your businesses",
+  },
+  {
+    id: "2",
+    icon: "📦",
+    title: "My Products & Services",
+    subtitle: "Manage your listings",
+  },
+  {
+    id: "3",
+    icon: "📊",
+    title: "Business Analytics",
+    subtitle: "View your business performance",
+  },
+  {
+    id: "4",
+    icon: "⚙️",
+    title: "Settings",
+    subtitle: "Account and preferences",
+  },
+  {
+    id: "5",
+    icon: "❓",
+    title: "Help & Support",
+    subtitle: "Get assistance",
+  },
+  {
+    id: "6",
+    icon: "ℹ️",
+    title: "About BizShare",
+    subtitle: "Learn more about us",
+  },
 ];
 
 export default function ProfileScreen() {
+  const router = useRouter();
   const { user } = useAuth();
-  const [loggingOut, setLoggingOut] = useState(false);
 
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [profileLoading, setProfileLoading] = useState(true);
+
+  // Load user profile from Firestore
+  const loadProfile = async () => {
+    try {
+      const userProfile = await getUserProfile();
+      setProfile(userProfile);
+    } catch (error) {
+      console.log("Profile loading error:", error);
+    } finally {
+      setProfileLoading(false);
+    }
+  };
+
+  useFocusEffect(
+    useCallback(() => {
+      setProfileLoading(true);
+      loadProfile();
+    }, [])
+  );
+
+  // Open Edit Profile screen
+  const handleEditProfile = () => {
+    router.push("/edit-profile");
+  };
+
+  // Logout
   const handleLogout = () => {
     Alert.alert(
       "Log Out",
@@ -61,65 +125,94 @@ export default function ProfileScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView showsVerticalScrollIndicator={false}>
+        {/* Header */}
         <View style={styles.header}>
           <Text style={styles.headerTitle}>My Profile</Text>
-          <TouchableOpacity style={styles.settingsButton}>
+
+          <TouchableOpacity
+            style={styles.settingsButton}
+            onPress={() => Alert.alert("Settings", "Settings will be available soon.")}
+          >
             <Text style={styles.settingsIcon}>⚙</Text>
           </TouchableOpacity>
         </View>
 
+        {/* Profile Information */}
         <View style={styles.profileSection}>
           <View style={styles.avatarContainer}>
             <Image
               source={{
                 uri:
+                  profile?.photoURL ||
                   user?.photoURL ||
                   "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=300",
               }}
               style={styles.avatar}
             />
+
             <View style={styles.onlineIndicator} />
           </View>
 
-          <Text style={styles.userName}>
-            {user?.displayName || "BizShare User"}
-          </Text>
+          {profileLoading ? (
+            <ActivityIndicator
+              size="small"
+              color="#159B62"
+              style={styles.profileLoader}
+            />
+          ) : (
+            <>
+              <Text style={styles.userName}>
+                {profile?.name || user?.displayName || "BizShare User"}
+              </Text>
 
-          <Text style={styles.userEmail}>
-            {user?.email || "No email available"}
-          </Text>
+              <Text style={styles.userEmail}>
+                {profile?.email || user?.email || "No email available"}
+              </Text>
+            </>
+          )}
 
-          <TouchableOpacity style={styles.editButton}>
+          <TouchableOpacity
+            style={styles.editButton}
+            onPress={handleEditProfile}
+          >
             <Text style={styles.editButtonText}>Edit Profile</Text>
           </TouchableOpacity>
         </View>
 
+        {/* Profile Statistics */}
         <View style={styles.statsContainer}>
           <View style={styles.statItem}>
-            <Text style={styles.statNumber}>02</Text>
+            <Text style={styles.statNumber}>00</Text>
             <Text style={styles.statLabel}>Businesses</Text>
           </View>
 
           <View style={styles.statDivider} />
 
           <View style={styles.statItem}>
-            <Text style={styles.statNumber}>128</Text>
+            <Text style={styles.statNumber}>00</Text>
             <Text style={styles.statLabel}>Followers</Text>
           </View>
 
           <View style={styles.statDivider} />
 
           <View style={styles.statItem}>
-            <Text style={styles.statNumber}>56</Text>
+            <Text style={styles.statNumber}>00</Text>
             <Text style={styles.statLabel}>Following</Text>
           </View>
         </View>
 
+        {/* Account Menu */}
         <View style={styles.menuSection}>
           <Text style={styles.sectionTitle}>My Account</Text>
 
           {menuItems.map((item) => (
-            <TouchableOpacity key={item.id} style={styles.menuItem}>
+            <TouchableOpacity
+              key={item.id}
+              style={styles.menuItem}
+              onPress={() =>
+                Alert.alert(item.title, "This feature will be available soon.")
+              }
+            >
               <View style={styles.menuIconContainer}>
                 <Text style={styles.menuIcon}>{item.icon}</Text>
               </View>
@@ -134,6 +227,7 @@ export default function ProfileScreen() {
           ))}
         </View>
 
+        {/* Logout Button */}
         <TouchableOpacity
           style={[
             styles.logoutButton,
@@ -152,6 +246,7 @@ export default function ProfileScreen() {
           )}
         </TouchableOpacity>
 
+        {/* App Version */}
         <Text style={styles.version}>BizShare v1.0.0</Text>
 
         <View style={{ height: 30 }} />
@@ -213,6 +308,9 @@ const styles = StyleSheet.create({
     backgroundColor: "#159B62",
     borderWidth: 3,
     borderColor: "#FFFFFF",
+  },
+  profileLoader: {
+    marginTop: 15,
   },
   userName: {
     fontSize: 19,
