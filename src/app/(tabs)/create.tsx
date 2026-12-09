@@ -1,15 +1,19 @@
 
-import React from 'react';
+import React from "react";
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+} from "react-native";
+
+import { SafeAreaView } from "react-native-safe-area-context";
+import { useRouter } from "expo-router";
 
 export default function CreateScreen() {
+  const router = useRouter();
+
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView showsVerticalScrollIndicator={false}>
@@ -31,10 +35,15 @@ export default function CreateScreen() {
           <Text style={styles.welcomeIcon}>🚀</Text>
         </View>
 
-        <Text style={styles.sectionTitle}>What would you like to create?</Text>
+        <Text style={styles.sectionTitle}>
+          What would you like to create?
+        </Text>
 
         {/* Create Business */}
-        <TouchableOpacity style={styles.actionCard}>
+        <TouchableOpacity
+          style={styles.actionCard}
+          onPress={() => router.push("/create-business")}
+        >
           <View style={styles.iconContainer}>
             <Text style={styles.actionIcon}>🏪</Text>
           </View>
@@ -49,14 +58,40 @@ export default function CreateScreen() {
           <Text style={styles.arrow}>›</Text>
         </TouchableOpacity>
 
+        {/* My Businesses */}
+        <TouchableOpacity
+          style={styles.actionCard}
+          onPress={() => router.push("/my-businesses")}
+        >
+          <View style={styles.iconContainer}>
+            <Text style={styles.actionIcon}>🏢</Text>
+          </View>
+
+          <View style={styles.actionContent}>
+            <Text style={styles.actionTitle}>My Businesses</Text>
+            <Text style={styles.actionDescription}>
+              View and manage the businesses you have created.
+            </Text>
+          </View>
+
+          <Text style={styles.arrow}>›</Text>
+        </TouchableOpacity>
+
         {/* Add Product */}
-        <TouchableOpacity style={styles.actionCard}>
+        <TouchableOpacity
+          style={styles.actionCard}
+          onPress={() =>
+            alert("Product creation will be available soon.")
+          }
+        >
           <View style={styles.iconContainer}>
             <Text style={styles.actionIcon}>📦</Text>
           </View>
 
           <View style={styles.actionContent}>
-            <Text style={styles.actionTitle}>Add Product or Service</Text>
+            <Text style={styles.actionTitle}>
+              Add Product or Service
+            </Text>
             <Text style={styles.actionDescription}>
               Showcase what your business offers.
             </Text>
@@ -66,7 +101,12 @@ export default function CreateScreen() {
         </TouchableOpacity>
 
         {/* Create Post */}
-        <TouchableOpacity style={styles.actionCard}>
+        <TouchableOpacity
+          style={styles.actionCard}
+          onPress={() =>
+            alert("Post creation will be available soon.")
+          }
+        >
           <View style={styles.iconContainer}>
             <Text style={styles.actionIcon}>📝</Text>
           </View>
@@ -98,7 +138,7 @@ export default function CreateScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: "#FFFFFF",
   },
   header: {
     paddingHorizontal: 20,
@@ -107,45 +147,45 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 27,
-    fontWeight: '800',
-    color: '#172B24',
+    fontWeight: "800",
+    color: "#172B24",
   },
   subtitle: {
     fontSize: 13,
-    color: '#888888',
+    color: "#888888",
     marginTop: 7,
   },
   welcomeCard: {
     marginHorizontal: 20,
     padding: 22,
     borderRadius: 20,
-    backgroundColor: '#EAF6EE',
+    backgroundColor: "#EAF6EE",
     minHeight: 160,
-    justifyContent: 'center',
+    justifyContent: "center",
   },
   welcomeTitle: {
     fontSize: 20,
-    fontWeight: '800',
-    color: '#173D2C',
-    width: '75%',
+    fontWeight: "800",
+    color: "#173D2C",
+    width: "75%",
   },
   welcomeDescription: {
     fontSize: 12,
-    color: '#668071',
+    color: "#668071",
     lineHeight: 19,
     marginTop: 10,
-    width: '78%',
+    width: "78%",
   },
   welcomeIcon: {
-    position: 'absolute',
+    position: "absolute",
     right: 17,
     top: 35,
     fontSize: 43,
   },
   sectionTitle: {
     fontSize: 17,
-    fontWeight: '700',
-    color: '#172B24',
+    fontWeight: "700",
+    color: "#172B24",
     marginHorizontal: 20,
     marginTop: 30,
     marginBottom: 15,
@@ -155,18 +195,18 @@ const styles = StyleSheet.create({
     marginBottom: 13,
     padding: 15,
     borderWidth: 1,
-    borderColor: '#EEEEEE',
+    borderColor: "#EEEEEE",
     borderRadius: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
   },
   iconContainer: {
     width: 52,
     height: 52,
     borderRadius: 15,
-    backgroundColor: '#EAF6EE',
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: "#EAF6EE",
+    alignItems: "center",
+    justifyContent: "center",
   },
   actionIcon: {
     fontSize: 25,
@@ -177,18 +217,18 @@ const styles = StyleSheet.create({
   },
   actionTitle: {
     fontSize: 14,
-    fontWeight: '700',
-    color: '#172B24',
+    fontWeight: "700",
+    color: "#172B24",
   },
   actionDescription: {
     fontSize: 11,
-    color: '#888888',
+    color: "#888888",
     lineHeight: 17,
     marginTop: 5,
   },
   arrow: {
     fontSize: 27,
-    color: '#159B62',
+    color: "#159B62",
     marginLeft: 8,
   },
   tipCard: {
@@ -196,16 +236,16 @@ const styles = StyleSheet.create({
     marginTop: 15,
     padding: 17,
     borderRadius: 15,
-    backgroundColor: '#F7F8F7',
+    backgroundColor: "#F7F8F7",
   },
   tipTitle: {
     fontSize: 13,
-    fontWeight: '700',
-    color: '#172B24',
+    fontWeight: "700",
+    color: "#172B24",
   },
   tipDescription: {
     fontSize: 12,
-    color: '#777777',
+    color: "#777777",
     lineHeight: 19,
     marginTop: 8,
   },
