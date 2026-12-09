@@ -15,6 +15,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { doc, getDoc } from "firebase/firestore";
 
 import { db } from "@/services/firebase/config";
+import { deleteBusiness } from "@/services/firebase/business.service";
 
 interface Business {
   id: string;
@@ -26,6 +27,7 @@ interface Business {
   address: string;
   status: string;
   isVerified: boolean;
+  ownerId: string;
   logoURL?: string | null;
   coverURL?: string | null;
 }
@@ -36,6 +38,7 @@ export default function BusinessDetailsScreen() {
 
   const [business, setBusiness] = useState<Business | null>(null);
   const [loading, setLoading] = useState(true);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     const loadBusiness = async () => {
@@ -88,6 +91,54 @@ export default function BusinessDetailsScreen() {
         return "Rejected";
       default:
         return "Pending Approval";
+    }
+  };
+
+  const handleDeleteBusiness = () => {
+    if (!business) return;
+
+    Alert.alert(
+      "Delete Business",
+      `Are you sure you want to delete "${business.name}"? This action cannot be undone.`,
+      [
+        {
+          text: "Cancel",
+          style: "cancel",
+        },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: confirmDelete,
+        },
+      ]
+    );
+  };
+
+  const confirmDelete = async () => {
+    if (!business) return;
+
+    try {
+      setDeleting(true);
+
+      await deleteBusiness(business.id);
+
+      Alert.alert(
+        "Business Deleted",
+        "Your business has been deleted successfully.",
+        [
+          {
+            text: "OK",
+            onPress: () => router.replace("/my-businesses"),
+          },
+        ]
+      );
+    } catch (error: any) {
+      Alert.alert(
+        "Delete Failed",
+        error.message || "Unable to delete business."
+      );
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -238,6 +289,24 @@ export default function BusinessDetailsScreen() {
               administrator before it can receive a verified badge.
             </Text>
           </View>
+
+          <TouchableOpacity
+            style={[
+              styles.deleteButton,
+              deleting && styles.disabledButton,
+            ]}
+            onPress={handleDeleteBusiness}
+            disabled={deleting}
+            activeOpacity={0.8}
+          >
+            {deleting ? (
+              <ActivityIndicator color="#FFFFFF" />
+            ) : (
+              <Text style={styles.deleteButtonText}>
+                Delete Business
+              </Text>
+            )}
+          </TouchableOpacity>
 
           <View style={{ height: 35 }} />
         </View>
@@ -397,6 +466,21 @@ const styles = StyleSheet.create({
     color: "#668071",
     lineHeight: 19,
     marginTop: 7,
+  },
+  deleteButton: {
+    backgroundColor: "#DC2626",
+    padding: 16,
+    borderRadius: 12,
+    alignItems: "center",
+    marginTop: 25,
+  },
+  deleteButtonText: {
+    color: "#FFFFFF",
+    fontSize: 15,
+    fontWeight: "700",
+  },
+  disabledButton: {
+    opacity: 0.6,
   },
   emptyTitle: {
     fontSize: 19,

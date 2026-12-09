@@ -8,6 +8,8 @@ import {
   where,
   doc,
   updateDoc,
+  getDoc,
+  deleteDoc,
 } from "firebase/firestore";
 
 import { auth, db } from "./config";
@@ -88,6 +90,30 @@ export const updateBusiness = async (
     ...businessData,
     updatedAt: serverTimestamp(),
   });
+
+  return true;
+};
+
+// Delete an existing business
+export const deleteBusiness = async (businessId: string) => {
+  const user = auth.currentUser;
+
+  if (!user) {
+    throw new Error("Please log in to delete a business.");
+  }
+
+  const businessRef = doc(db, "businesses", businessId);
+  const businessSnapshot = await getDoc(businessRef);
+
+  if (!businessSnapshot.exists()) {
+    throw new Error("Business not found.");
+  }
+
+  if (businessSnapshot.data().ownerId !== user.uid) {
+    throw new Error("You are not allowed to delete this business.");
+  }
+
+  await deleteDoc(businessRef);
 
   return true;
 };
