@@ -98,6 +98,25 @@ export default function CreateScreen() {
           <Text style={styles.arrow}>›</Text>
         </TouchableOpacity>
 
+        {/* My Listings */}
+        <TouchableOpacity
+          style={styles.actionCard}
+          onPress={() => router.push("/my-listings")}
+        >
+          <View style={styles.iconContainer}>
+            <Text style={styles.actionIcon}>🛍️</Text>
+          </View>
+
+          <View style={styles.actionContent}>
+            <Text style={styles.actionTitle}>My Listings</Text>
+            <Text style={styles.actionDescription}>
+              View, edit, and manage your products and services.
+            </Text>
+          </View>
+
+          <Text style={styles.arrow}>›</Text>
+        </TouchableOpacity>
+
         {/* Create Post */}
         <TouchableOpacity
           style={styles.actionCard}

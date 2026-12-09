@@ -226,3 +226,28 @@ export const uploadListingImage = async (
 
   return imageURL;
 };
+
+// Get all active listings from all businesses
+export const getAllListings = async () => {
+  const listingsQuery = query(
+    collection(db, "listings"),
+    where("status", "==", "ACTIVE")
+  );
+
+  const snapshot = await getDocs(listingsQuery);
+
+  const listings = snapshot.docs.map((listingDoc) => ({
+    id: listingDoc.id,
+    ...listingDoc.data(),
+  }));
+
+  // Show newest listings first
+  listings.sort((a: any, b: any) => {
+    const dateA = a.createdAt?.toMillis?.() || 0;
+    const dateB = b.createdAt?.toMillis?.() || 0;
+
+    return dateB - dateA;
+  });
+
+  return listings;
+};
