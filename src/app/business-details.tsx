@@ -8,14 +8,19 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Alert,
+  Image,
 } from "react-native";
 
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import * as ImagePicker from "expo-image-picker";
 import { doc, getDoc } from "firebase/firestore";
 
 import { db } from "@/services/firebase/config";
-import { deleteBusiness } from "@/services/firebase/business.service";
+import {
+  deleteBusiness,
+  uploadBusinessImage,
+} from "@/services/firebase/business.service";
 
 interface Business {
   id: string;
@@ -39,6 +44,7 @@ export default function BusinessDetailsScreen() {
   const [business, setBusiness] = useState<Business | null>(null);
   const [loading, setLoading] = useState(true);
   const [deleting, setDeleting] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
 
   useEffect(() => {
     const loadBusiness = async () => {
@@ -71,6 +77,69 @@ export default function BusinessDetailsScreen() {
 
     loadBusiness();
   }, [id]);
+
+  // Choose and upload business logo or cover image
+  const handleChooseImage = async (
+    imageType: "logo" | "cover"
+  ) => {
+    if (!business) return;
+
+    try {
+      const permission =
+        await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+      if (!permission.granted) {
+        Alert.alert(
+          "Permission Required",
+          "Please allow BizShare to access your photos."
+        );
+        return;
+      }
+
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        allowsEditing: true,
+        aspect: imageType === "logo" ? [1, 1] : [16, 9],
+        quality: 0.7,
+      });
+
+      if (result.canceled || !result.assets[0]) {
+        return;
+      }
+
+      setUploadingImage(true);
+
+      const imageURL = await uploadBusinessImage(
+        business.id,
+        result.assets[0].uri,
+        imageType
+      );
+
+      setBusiness((previous) => {
+        if (!previous) return previous;
+
+        return {
+          ...previous,
+          [imageType === "logo" ? "logoURL" : "coverURL"]:
+            imageURL,
+        };
+      });
+
+      Alert.alert(
+        "Upload Successful",
+        imageType === "logo"
+          ? "Your business logo has been updated."
+          : "Your business cover image has been updated."
+      );
+    } catch (error: any) {
+      Alert.alert(
+        "Upload Failed",
+        error.message || "Unable to upload image."
+      );
+    } finally {
+      setUploadingImage(false);
+    }
+  };
 
   const getStatusColor = (status?: string) => {
     switch (status) {
@@ -201,11 +270,55 @@ export default function BusinessDetailsScreen() {
       </View>
 
       <ScrollView showsVerticalScrollIndicator={false}>
+        {/* Business Cover Image */}
         <View style={styles.cover}>
-          <Text style={styles.coverIcon}>🏪</Text>
+          {business.coverURL ? (
+            <Image
+              source={{ uri: business.coverURL }}
+              style={styles.coverImage}
+            />
+          ) : (
+            <Text style={styles.coverIcon}>🏪</Text>
+          )}
+
+          <TouchableOpacity
+            style={styles.coverUploadButton}
+            onPress={() => handleChooseImage("cover")}
+            disabled={uploadingImage}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.coverUploadText}>
+              {uploadingImage ? "Uploading..." : "Change Cover"}
+            </Text>
+          </TouchableOpacity>
         </View>
 
         <View style={styles.content}>
+          {/* Business Logo */}
+          <View style={styles.logoSection}>
+            {business.logoURL ? (
+              <Image
+                source={{ uri: business.logoURL }}
+                style={styles.logoImage}
+              />
+            ) : (
+              <View style={styles.logoPlaceholder}>
+                <Text style={styles.logoPlaceholderText}>🏪</Text>
+              </View>
+            )}
+
+            <TouchableOpacity
+              style={styles.logoUploadButton}
+              onPress={() => handleChooseImage("logo")}
+              disabled={uploadingImage}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.logoUploadText}>
+                {uploadingImage ? "Uploading..." : "Upload Logo"}
+              </Text>
+            </TouchableOpacity>
+          </View>
+
           <View style={styles.titleRow}>
             <View style={styles.titleContainer}>
               <Text style={styles.businessName}>
@@ -296,7 +409,7 @@ export default function BusinessDetailsScreen() {
               deleting && styles.disabledButton,
             ]}
             onPress={handleDeleteBusiness}
-            disabled={deleting}
+            disabled={deleting || uploadingImage}
             activeOpacity={0.8}
           >
             {deleting ? (
@@ -362,16 +475,69 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   cover: {
-    height: 175,
+    height: 190,
     backgroundColor: "#EAF6EE",
     alignItems: "center",
     justifyContent: "center",
   },
+  coverImage: {
+    width: "100%",
+    height: "100%",
+    resizeMode: "cover",
+  },
   coverIcon: {
     fontSize: 65,
   },
+  coverUploadButton: {
+    position: "absolute",
+    right: 12,
+    bottom: 12,
+    backgroundColor: "#172B24",
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 9,
+  },
+  coverUploadText: {
+    color: "#FFFFFF",
+    fontSize: 12,
+    fontWeight: "700",
+  },
   content: {
     padding: 20,
+  },
+  logoSection: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 20,
+  },
+  logoImage: {
+    width: 85,
+    height: 85,
+    borderRadius: 16,
+    backgroundColor: "#EAF6EE",
+  },
+  logoPlaceholder: {
+    width: 85,
+    height: 85,
+    borderRadius: 16,
+    backgroundColor: "#EAF6EE",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  logoPlaceholderText: {
+    fontSize: 38,
+  },
+  logoUploadButton: {
+    marginLeft: 15,
+    backgroundColor: "#159B62",
+    paddingHorizontal: 15,
+    paddingVertical: 11,
+    borderRadius: 9,
+  },
+  logoUploadText: {
+    color: "#FFFFFF",
+    fontSize: 13,
+    fontWeight: "700",
   },
   titleRow: {
     flexDirection: "row",

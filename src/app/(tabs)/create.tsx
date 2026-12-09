@@ -77,12 +77,10 @@ export default function CreateScreen() {
           <Text style={styles.arrow}>›</Text>
         </TouchableOpacity>
 
-        {/* Add Product */}
+        {/* Add Product or Service */}
         <TouchableOpacity
           style={styles.actionCard}
-          onPress={() =>
-            alert("Product creation will be available soon.")
-          }
+          onPress={() => router.push("/create-listing")}
         >
           <View style={styles.iconContainer}>
             <Text style={styles.actionIcon}>📦</Text>

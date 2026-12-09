@@ -9,7 +9,9 @@ import {
   ActivityIndicator,
   RefreshControl,
   Alert,
+  Image,
 } from "react-native";
+
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -24,6 +26,8 @@ interface Business {
   address: string;
   status: string;
   isVerified: boolean;
+  logoURL?: string | null;
+  coverURL?: string | null;
 }
 
 export default function MyBusinessesScreen() {
@@ -38,7 +42,10 @@ export default function MyBusinessesScreen() {
       const data = await getMyBusinesses();
       setBusinesses(data as Business[]);
     } catch (error: any) {
-      Alert.alert("Error", error.message || "Unable to load your businesses.");
+      Alert.alert(
+        "Error",
+        error.message || "Unable to load your businesses."
+      );
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -47,6 +54,7 @@ export default function MyBusinessesScreen() {
 
   useFocusEffect(
     useCallback(() => {
+      setLoading(true);
       loadBusinesses();
     }, [])
   );
@@ -165,16 +173,27 @@ export default function MyBusinessesScreen() {
                   }
                 >
                   <View style={styles.cardTop}>
+                    {/* Business Logo */}
                     <View style={styles.businessIcon}>
-                      <Ionicons
-                        name="storefront-outline"
-                        size={26}
-                        color="#159B62"
-                      />
+                      {business.logoURL ? (
+                        <Image
+                          source={{ uri: business.logoURL }}
+                          style={styles.businessLogo}
+                        />
+                      ) : (
+                        <Ionicons
+                          name="storefront-outline"
+                          size={26}
+                          color="#159B62"
+                        />
+                      )}
                     </View>
 
                     <View style={styles.businessInfo}>
-                      <Text style={styles.businessName}>
+                      <Text
+                        style={styles.businessName}
+                        numberOfLines={1}
+                      >
                         {business.name}
                       </Text>
 
@@ -200,6 +219,7 @@ export default function MyBusinessesScreen() {
                       size={16}
                       color="#6B7280"
                     />
+
                     <Text style={styles.address}>
                       {business.address}
                     </Text>
@@ -335,6 +355,13 @@ const styles = StyleSheet.create({
     backgroundColor: "#E8F7EF",
     justifyContent: "center",
     alignItems: "center",
+    overflow: "hidden",
+  },
+  businessLogo: {
+    width: "100%",
+    height: "100%",
+    borderRadius: 14,
+    resizeMode: "cover",
   },
   businessInfo: {
     flex: 1,

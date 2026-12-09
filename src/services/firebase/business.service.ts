@@ -117,3 +117,66 @@ export const deleteBusiness = async (businessId: string) => {
 
   return true;
 };
+
+
+// Upload a business logo or cover image
+export const uploadBusinessImage = async (
+  businessId: string,
+  imageUri: string,
+  imageType: "logo" | "cover"
+) => {
+  const user = auth.currentUser;
+
+  if (!user) {
+    throw new Error("Please log in to upload an image.");
+  }
+
+  const businessRef = doc(db, "businesses", businessId);
+  const businessSnapshot = await getDoc(businessRef);
+
+  if (!businessSnapshot.exists()) {
+    throw new Error("Business not found.");
+  }
+
+  if (businessSnapshot.data().ownerId !== user.uid) {
+    throw new Error("You are not allowed to update this business.");
+  }
+
+  const response = await fetch(imageUri);
+  const blob = await response.blob();
+
+  const formData = new FormData();
+
+  formData.append("file", blob as any);
+  formData.append("upload_preset", "bizshare_profiles");
+  formData.append(
+    "folder",
+    `bizshare/business-images/${businessId}`
+  );
+
+  const uploadResponse = await fetch(
+    "https://api.cloudinary.com/v1_1/brk28sxu/image/upload",
+    {
+      method: "POST",
+      body: formData,
+    }
+  );
+
+  const result = await uploadResponse.json();
+
+  if (!uploadResponse.ok) {
+    throw new Error(
+      result.error?.message || "Business image upload failed."
+    );
+  }
+
+  const imageURL = result.secure_url;
+
+  await updateDoc(businessRef, {
+    [imageType === "logo" ? "logoURL" : "coverURL"]: imageURL,
+    updatedAt: serverTimestamp(),
+  });
+
+  return imageURL;
+};
+
