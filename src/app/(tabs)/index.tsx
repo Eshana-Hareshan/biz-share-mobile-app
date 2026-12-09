@@ -15,7 +15,9 @@ import {
 
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
+
 import { getAllListings } from "@/services/firebase/listing.service";
+import { getAllApprovedBusinesses } from "@/services/firebase/business.service";
 
 const categories = [
   { id: "1", name: "Food", icon: "🍔" },
@@ -30,17 +32,23 @@ export default function HomeScreen() {
   const router = useRouter();
 
   const [listings, setListings] = useState<any[]>([]);
+  const [businesses, setBusinesses] = useState<any[]>([]);
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  const loadListings = async () => {
+  const loadHomeData = async () => {
     try {
-      const data = await getAllListings();
-      setListings(data as any[]);
+      const [listingData, businessData] = await Promise.all([
+        getAllListings(),
+        getAllApprovedBusinesses(),
+      ]);
+
+      setListings(listingData as any[]);
+      setBusinesses(businessData as any[]);
     } catch (error) {
-      console.log("Load listings error:", error);
+      console.log("Load home data error:", error);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -49,13 +57,13 @@ export default function HomeScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      loadListings();
+      loadHomeData();
     }, [])
   );
 
   const onRefresh = () => {
     setRefreshing(true);
-    loadListings();
+    loadHomeData();
   };
 
   const filteredListings = listings.filter((listing) => {
@@ -78,10 +86,36 @@ export default function HomeScreen() {
     return matchesSearch && matchesCategory;
   });
 
+  const filteredBusinesses = businesses.filter((business) => {
+    const searchText = search.toLowerCase().trim();
+
+    const matchesSearch =
+      !searchText ||
+      business.name?.toLowerCase().includes(searchText) ||
+      business.category?.toLowerCase().includes(searchText) ||
+      business.address?.toLowerCase().includes(searchText) ||
+      business.description?.toLowerCase().includes(searchText);
+
+    const matchesCategory =
+      selectedCategory === "All" ||
+      business.category?.toLowerCase().includes(
+        selectedCategory.toLowerCase()
+      );
+
+    return matchesSearch && matchesCategory;
+  });
+
   const openListingDetails = (listingId: string) => {
     router.push({
       pathname: "/listing-details",
       params: { id: listingId },
+    });
+  };
+
+  const openBusinessDetails = (businessId: string) => {
+    router.push({
+      pathname: "/business-details",
+      params: { id: businessId },
     });
   };
 
@@ -128,6 +162,7 @@ export default function HomeScreen() {
         {/* Search */}
         <View style={styles.searchContainer}>
           <Text style={styles.searchIcon}>⌕</Text>
+
           <TextInput
             placeholder="Search businesses, products..."
             placeholderTextColor="#999999"
@@ -135,6 +170,7 @@ export default function HomeScreen() {
             value={search}
             onChangeText={setSearch}
           />
+
           {search.length > 0 && (
             <TouchableOpacity onPress={() => setSearch("")}>
               <Text style={styles.clearSearch}>✕</Text>
@@ -170,7 +206,9 @@ export default function HomeScreen() {
                 style={styles.categoryItem}
                 onPress={() =>
                   setSelectedCategory(
-                    selectedCategory === category.name ? "All" : category.name
+                    selectedCategory === category.name
+                      ? "All"
+                      : category.name
                   )
                 }
               >
@@ -189,7 +227,88 @@ export default function HomeScreen() {
           </ScrollView>
         </View>
 
-        {/* Listings */}
+        {/* Featured Businesses */}
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <View>
+              <Text style={styles.sectionTitle}>Featured businesses</Text>
+              <Text style={styles.sectionSubtitle}>
+                Discover approved businesses
+              </Text>
+            </View>
+
+            <Text style={styles.resultCount}>
+              {filteredBusinesses.length} businesses
+            </Text>
+          </View>
+
+          {loading ? (
+            <ActivityIndicator
+              size="small"
+              color="#159B62"
+              style={styles.businessLoader}
+            />
+          ) : filteredBusinesses.length === 0 ? (
+            <Text style={styles.noBusinesses}>
+              No approved businesses found.
+            </Text>
+          ) : (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+            >
+              {filteredBusinesses.map((business) => (
+                <TouchableOpacity
+                  key={business.id}
+                  style={styles.businessCard}
+                  activeOpacity={0.85}
+                  onPress={() => openBusinessDetails(business.id)}
+                >
+                  {business.coverURL || business.logoURL ? (
+                    <Image
+                      source={{
+                        uri: business.coverURL || business.logoURL,
+                      }}
+                      style={styles.businessImage}
+                    />
+                  ) : (
+                    <View style={styles.businessImagePlaceholder}>
+                      <Text style={styles.businessPlaceholderIcon}>🏪</Text>
+                    </View>
+                  )}
+
+                  <View style={styles.businessDetails}>
+                    <View style={styles.businessNameRow}>
+                      <Text
+                        style={styles.businessName}
+                        numberOfLines={1}
+                      >
+                        {business.name}
+                      </Text>
+
+                      {business.isVerified && (
+                        <Text style={styles.verifiedBadge}>✓</Text>
+                      )}
+                    </View>
+
+                    <Text style={styles.businessCategory}>
+                      {business.category}
+                    </Text>
+
+                    <Text
+                      style={styles.businessLocation}
+                      numberOfLines={1}
+                    >
+                      📍 {business.address || "Location not provided"}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          )}
+        </View>
+
+        {/* Products and Services */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
             <View>
@@ -198,10 +317,12 @@ export default function HomeScreen() {
                   ? "Search results"
                   : "Discover products & services"}
               </Text>
+
               <Text style={styles.sectionSubtitle}>
                 Explore listings shared by businesses
               </Text>
             </View>
+
             <Text style={styles.resultCount}>
               {filteredListings.length} items
             </Text>
@@ -427,6 +548,68 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: "#555555",
     marginTop: 8,
+  },
+  businessCard: {
+    width: 265,
+    marginLeft: 20,
+    borderRadius: 17,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#EEEEEE",
+    overflow: "hidden",
+  },
+  businessImage: {
+    width: "100%",
+    height: 135,
+    backgroundColor: "#EAF1EC",
+  },
+  businessImagePlaceholder: {
+    width: "100%",
+    height: 135,
+    backgroundColor: "#F0F7F2",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  businessPlaceholderIcon: {
+    fontSize: 42,
+  },
+  businessDetails: {
+    padding: 12,
+  },
+  businessNameRow: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  businessName: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#172B24",
+    flex: 1,
+  },
+  verifiedBadge: {
+    color: "#159B62",
+    fontSize: 13,
+    fontWeight: "800",
+    marginLeft: 5,
+  },
+  businessCategory: {
+    fontSize: 11,
+    color: "#888888",
+    marginTop: 6,
+  },
+  businessLocation: {
+    fontSize: 11,
+    color: "#777777",
+    marginTop: 7,
+  },
+  businessLoader: {
+    marginVertical: 25,
+  },
+  noBusinesses: {
+    textAlign: "center",
+    color: "#999999",
+    fontSize: 12,
+    paddingVertical: 20,
   },
   productGrid: {
     flexDirection: "row",

@@ -14,6 +14,33 @@ import { useRouter } from "expo-router";
 export default function CreateScreen() {
   const router = useRouter();
 
+  const actions = [
+    {
+      icon: "🏪",
+      title: "Create a Business",
+      description: "Build your business profile and reach more customers.",
+      route: "/create-business",
+    },
+    {
+      icon: "🏢",
+      title: "My Businesses",
+      description: "View and manage the businesses you have created.",
+      route: "/my-businesses",
+    },
+    {
+      icon: "📦",
+      title: "Add Product or Service",
+      description: "Showcase what your business offers.",
+      route: "/create-listing",
+    },
+    {
+      icon: "🛍️",
+      title: "My Listings",
+      description: "View, edit, and manage your products and services.",
+      route: "/my-listings",
+    },
+  ];
+
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView showsVerticalScrollIndicator={false}>
@@ -28,10 +55,12 @@ export default function CreateScreen() {
           <Text style={styles.welcomeTitle}>
             Bring your business to life.
           </Text>
+
           <Text style={styles.welcomeDescription}>
             Create your business profile, showcase your products,
             and connect with new customers.
           </Text>
+
           <Text style={styles.welcomeIcon}>🚀</Text>
         </View>
 
@@ -39,90 +68,31 @@ export default function CreateScreen() {
           What would you like to create?
         </Text>
 
-        {/* Create Business */}
-        <TouchableOpacity
-          style={styles.actionCard}
-          onPress={() => router.push("/create-business")}
-        >
-          <View style={styles.iconContainer}>
-            <Text style={styles.actionIcon}>🏪</Text>
-          </View>
+        {actions.map((item) => (
+          <TouchableOpacity
+            key={item.title}
+            style={styles.actionCard}
+            onPress={() => router.push(item.route as any)}
+          >
+            <View style={styles.iconContainer}>
+              <Text style={styles.actionIcon}>{item.icon}</Text>
+            </View>
 
-          <View style={styles.actionContent}>
-            <Text style={styles.actionTitle}>Create a Business</Text>
-            <Text style={styles.actionDescription}>
-              Build your business profile and reach more customers.
-            </Text>
-          </View>
+            <View style={styles.actionContent}>
+              <Text style={styles.actionTitle}>{item.title}</Text>
+              <Text style={styles.actionDescription}>
+                {item.description}
+              </Text>
+            </View>
 
-          <Text style={styles.arrow}>›</Text>
-        </TouchableOpacity>
-
-        {/* My Businesses */}
-        <TouchableOpacity
-          style={styles.actionCard}
-          onPress={() => router.push("/my-businesses")}
-        >
-          <View style={styles.iconContainer}>
-            <Text style={styles.actionIcon}>🏢</Text>
-          </View>
-
-          <View style={styles.actionContent}>
-            <Text style={styles.actionTitle}>My Businesses</Text>
-            <Text style={styles.actionDescription}>
-              View and manage the businesses you have created.
-            </Text>
-          </View>
-
-          <Text style={styles.arrow}>›</Text>
-        </TouchableOpacity>
-
-        {/* Add Product or Service */}
-        <TouchableOpacity
-          style={styles.actionCard}
-          onPress={() => router.push("/create-listing")}
-        >
-          <View style={styles.iconContainer}>
-            <Text style={styles.actionIcon}>📦</Text>
-          </View>
-
-          <View style={styles.actionContent}>
-            <Text style={styles.actionTitle}>
-              Add Product or Service
-            </Text>
-            <Text style={styles.actionDescription}>
-              Showcase what your business offers.
-            </Text>
-          </View>
-
-          <Text style={styles.arrow}>›</Text>
-        </TouchableOpacity>
-
-        {/* My Listings */}
-        <TouchableOpacity
-          style={styles.actionCard}
-          onPress={() => router.push("/my-listings")}
-        >
-          <View style={styles.iconContainer}>
-            <Text style={styles.actionIcon}>🛍️</Text>
-          </View>
-
-          <View style={styles.actionContent}>
-            <Text style={styles.actionTitle}>My Listings</Text>
-            <Text style={styles.actionDescription}>
-              View, edit, and manage your products and services.
-            </Text>
-          </View>
-
-          <Text style={styles.arrow}>›</Text>
-        </TouchableOpacity>
+            <Text style={styles.arrow}>›</Text>
+          </TouchableOpacity>
+        ))}
 
         {/* Create Post */}
         <TouchableOpacity
           style={styles.actionCard}
-          onPress={() =>
-            alert("Post creation will be available soon.")
-          }
+          onPress={() => router.push("/create-post")}
         >
           <View style={styles.iconContainer}>
             <Text style={styles.actionIcon}>📝</Text>
@@ -131,7 +101,7 @@ export default function CreateScreen() {
           <View style={styles.actionContent}>
             <Text style={styles.actionTitle}>Create a Post</Text>
             <Text style={styles.actionDescription}>
-              Share updates, offers, and promotions.
+              Share updates, offers, photos, and promotions.
             </Text>
           </View>
 

@@ -180,3 +180,17 @@ export const uploadBusinessImage = async (
   return imageURL;
 };
 
+// Get all approved businesses
+export const getAllApprovedBusinesses = async () => {
+  const businessesQuery = query(
+    collection(db, "businesses"),
+    where("status", "==", "APPROVED")
+  );
+
+  const snapshot = await getDocs(businessesQuery);
+
+  return snapshot.docs.map((businessDoc) => ({
+    id: businessDoc.id,
+    ...businessDoc.data(),
+  }));
+};

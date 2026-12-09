@@ -10,6 +10,7 @@ import {
   getDoc,
   updateDoc,
   deleteDoc,
+  runTransaction,
 } from "firebase/firestore";
 
 import { auth, db } from "./config";
@@ -30,6 +31,15 @@ export interface Listing extends ListingData {
   businessName: string;
   imageURL?: string | null;
   status: "ACTIVE" | "INACTIVE";
+
+  likesCount?: number;
+  dislikesCount?: number;
+  favoritesCount?: number;
+
+  likedBy?: string[];
+  dislikedBy?: string[];
+  favoritedBy?: string[];
+
   createdAt?: any;
   updatedAt?: any;
 }
@@ -44,7 +54,6 @@ export const createListing = async (
     throw new Error("Please log in to create a listing.");
   }
 
-  // Check whether the selected business belongs to the user
   const businessRef = doc(db, "businesses", listingData.businessId);
   const businessSnapshot = await getDoc(businessRef);
 
@@ -58,12 +67,27 @@ export const createListing = async (
     throw new Error("You cannot add listings to this business.");
   }
 
+  if (business.status !== "APPROVED") {
+    throw new Error("Your business must be approved first.");
+  }
+
   const listingRef = await addDoc(collection(db, "listings"), {
     ...listingData,
+
     ownerId: user.uid,
     businessName: business.name,
     imageURL: null,
     status: "ACTIVE",
+
+    // Reactions and favorites
+    likesCount: 0,
+    dislikesCount: 0,
+    favoritesCount: 0,
+
+    likedBy: [],
+    dislikedBy: [],
+    favoritedBy: [],
+
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
@@ -132,9 +156,12 @@ export const updateListing = async (
   const businessRef = doc(db, "businesses", listingData.businessId);
   const businessSnapshot = await getDoc(businessRef);
 
-  if (!businessSnapshot.exists() ||
-      businessSnapshot.data().ownerId !== user.uid) {
-    throw new Error("Selected business is not valid.");
+  if (
+    !businessSnapshot.exists() ||
+    businessSnapshot.data().ownerId !== user.uid ||
+    businessSnapshot.data().status !== "APPROVED"
+  ) {
+    throw new Error("Selected business is not valid or approved.");
   }
 
   await updateDoc(listingRef, {
@@ -241,7 +268,6 @@ export const getAllListings = async () => {
     ...listingDoc.data(),
   }));
 
-  // Show newest listings first
   listings.sort((a: any, b: any) => {
     const dateA = a.createdAt?.toMillis?.() || 0;
     const dateB = b.createdAt?.toMillis?.() || 0;
@@ -250,4 +276,121 @@ export const getAllListings = async () => {
   });
 
   return listings;
+};
+
+// Thumbs up or thumbs down for a product or service
+export const toggleListingReaction = async (
+  listingId: string,
+  reaction: "LIKE" | "DISLIKE"
+) => {
+  const user = auth.currentUser;
+
+  if (!user) {
+    throw new Error("Please log in to react to listings.");
+  }
+
+  const listingRef = doc(db, "listings", listingId);
+
+  return await runTransaction(db, async (transaction) => {
+    const snapshot = await transaction.get(listingRef);
+
+    if (!snapshot.exists()) {
+      throw new Error("Listing not found.");
+    }
+
+    const data = snapshot.data();
+
+    const likedBy: string[] = data.likedBy || [];
+    const dislikedBy: string[] = data.dislikedBy || [];
+
+    const alreadyLiked = likedBy.includes(user.uid);
+    const alreadyDisliked = dislikedBy.includes(user.uid);
+
+    let updatedLikedBy = [...likedBy];
+    let updatedDislikedBy = [...dislikedBy];
+
+    if (reaction === "LIKE") {
+      if (alreadyLiked) {
+        updatedLikedBy = updatedLikedBy.filter(
+          (id) => id !== user.uid
+        );
+      } else {
+        updatedLikedBy.push(user.uid);
+
+        updatedDislikedBy = updatedDislikedBy.filter(
+          (id) => id !== user.uid
+        );
+      }
+    }
+
+    if (reaction === "DISLIKE") {
+      if (alreadyDisliked) {
+        updatedDislikedBy = updatedDislikedBy.filter(
+          (id) => id !== user.uid
+        );
+      } else {
+        updatedDislikedBy.push(user.uid);
+
+        updatedLikedBy = updatedLikedBy.filter(
+          (id) => id !== user.uid
+        );
+      }
+    }
+
+    transaction.update(listingRef, {
+      likedBy: updatedLikedBy,
+      dislikedBy: updatedDislikedBy,
+      likesCount: updatedLikedBy.length,
+      dislikesCount: updatedDislikedBy.length,
+      updatedAt: serverTimestamp(),
+    });
+
+    return {
+      liked: updatedLikedBy.includes(user.uid),
+      disliked: updatedDislikedBy.includes(user.uid),
+      likesCount: updatedLikedBy.length,
+      dislikesCount: updatedDislikedBy.length,
+    };
+  });
+};
+
+// Add or remove a product or service from Favorites
+export const toggleListingFavorite = async (
+  listingId: string
+) => {
+  const user = auth.currentUser;
+
+  if (!user) {
+    throw new Error("Please log in to save favorites.");
+  }
+
+  const listingRef = doc(db, "listings", listingId);
+
+  return await runTransaction(db, async (transaction) => {
+    const snapshot = await transaction.get(listingRef);
+
+    if (!snapshot.exists()) {
+      throw new Error("Listing not found.");
+    }
+
+    const data = snapshot.data();
+    const favoritedBy: string[] = data.favoritedBy || [];
+
+    const alreadyFavorited = favoritedBy.includes(user.uid);
+
+    const updatedFavoritedBy = alreadyFavorited
+      ? favoritedBy.filter((id) => id !== user.uid)
+      : [...favoritedBy, user.uid];
+
+    transaction.update(listingRef, {
+      favoritedBy: updatedFavoritedBy,
+      favoritesCount: updatedFavoritedBy.length,
+      updatedAt: serverTimestamp(),
+    });
+
+    return {
+      favorited: updatedFavoritedBy.includes(user.uid),
+      favoritesCount: updatedFavoritedBy.length,
+    };
+  });
 };
