@@ -1,5 +1,5 @@
 
-import React, { useState } from 'react';
+import React, { useCallback, useState } from "react";
 import {
   View,
   Text,
@@ -7,203 +7,280 @@ import {
   ScrollView,
   TouchableOpacity,
   Image,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+  ActivityIndicator,
+  RefreshControl,
+  Alert,
+  StatusBar,
+} from "react-native";
 
-const savedBusinesses = [
-  {
-    id: '1',
-    name: 'Green Leaf Restaurant',
-    category: 'Food & Beverage',
-    location: 'Panadura',
-    rating: '4.8',
-    image:
-      'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=600',
-  },
-  {
-    id: '2',
-    name: 'Urban Fashion',
-    category: 'Fashion',
-    location: 'Colombo',
-    rating: '4.9',
-    image:
-      'https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=600',
-  },
-];
+import { SafeAreaView } from "react-native-safe-area-context";
+import { useFocusEffect, useRouter } from "expo-router";
 
-const savedProducts = [
-  {
-    id: '1',
-    name: 'Classic Sneakers',
-    business: 'Urban Fashion',
-    price: 'Rs. 4,500',
-    image:
-      'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=600',
-  },
-  {
-    id: '2',
-    name: 'Wireless Headphones',
-    business: 'Tech Store',
-    price: 'Rs. 8,900',
-    image:
-      'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=600',
-  },
-];
+import {
+  getMyFavoriteListings,
+  toggleListingFavorite,
+} from "@/services/firebase/listing.service";
+
+import { auth } from "@/services/firebase/config";
+import { useAppTheme } from "@/context/theme-context";
 
 export default function FavoritesScreen() {
-  const [activeTab, setActiveTab] = useState('Businesses');
-  const [businesses, setBusinesses] = useState(savedBusinesses);
-  const [products, setProducts] = useState(savedProducts);
+  const router = useRouter();
+  const { colors } = useAppTheme();
 
-  const removeBusiness = (id: string) => {
-    setBusinesses((previous) =>
-      previous.filter((business) => business.id !== id)
-    );
+  const [favorites, setFavorites] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [removingId, setRemovingId] = useState<string | null>(null);
+
+  const loadFavorites = async () => {
+    try {
+      if (!auth.currentUser) {
+        setFavorites([]);
+        return;
+      }
+
+      const data = await getMyFavoriteListings();
+      setFavorites(data as any[]);
+    } catch (error: any) {
+      console.log("Load favorites error:", error);
+      Alert.alert(
+        "Error",
+        error.message || "Unable to load your favorites."
+      );
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
   };
 
-  const removeProduct = (id: string) => {
-    setProducts((previous) =>
-      previous.filter((product) => product.id !== id)
-    );
+  useFocusEffect(
+    useCallback(() => {
+      loadFavorites();
+    }, [])
+  );
+
+  const onRefresh = () => {
+    setRefreshing(true);
+    loadFavorites();
+  };
+
+  const handleRemoveFavorite = async (listingId: string) => {
+    try {
+      setRemovingId(listingId);
+
+      await toggleListingFavorite(listingId);
+
+      setFavorites((previous) =>
+        previous.filter((item) => item.id !== listingId)
+      );
+    } catch (error: any) {
+      console.log("Remove favorite error:", error);
+      Alert.alert(
+        "Error",
+        error.message || "Unable to remove this favorite."
+      );
+    } finally {
+      setRemovingId(null);
+    }
+  };
+
+  const openListingDetails = (listingId: string) => {
+    router.push({
+      pathname: "/listing-details",
+      params: { id: listingId },
+    });
+  };
+
+  const formatPrice = (price: number) => {
+    return `Rs. ${Number(price || 0).toLocaleString("en-LK")}`;
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <ScrollView showsVerticalScrollIndicator={false}>
+    <SafeAreaView
+      edges={["top"]}
+      style={[styles.container, { backgroundColor: colors.background }]}
+    >
+      <StatusBar barStyle={colors.statusBarStyle} />
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: 96 }}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={colors.primary}
+          />
+        }
+      >
+        {/* Header */}
         <View style={styles.header}>
-          <Text style={styles.title}>Favorites</Text>
-          <Text style={styles.subtitle}>
-            Your saved businesses and products.
+          <View>
+            <Text style={[styles.title, { color: colors.text }]}>
+              My Favorites
+            </Text>
+            <Text style={[styles.subtitle, { color: colors.textMuted }]}>
+              Products and services you have saved
+            </Text>
+          </View>
+
+          <View style={styles.heartContainer}>
+            <Text style={styles.headerHeart}>♥</Text>
+          </View>
+        </View>
+
+        {/* Favorites count */}
+        <View style={styles.countContainer}>
+          <Text style={[styles.countText, { color: colors.textMuted }]}>
+            {favorites.length} saved listings
           </Text>
         </View>
 
-        {/* Tabs */}
-        <View style={styles.tabContainer}>
-          <TouchableOpacity
-            onPress={() => setActiveTab('Businesses')}
+        {/* Loading */}
+        {loading ? (
+          <ActivityIndicator
+            size="large"
+            color={colors.primary}
+            style={styles.loader}
+          />
+        ) : favorites.length === 0 ? (
+          /* Empty state */
+          <View
             style={[
-              styles.tab,
-              activeTab === 'Businesses' && styles.activeTab,
+              styles.emptyContainer,
+              { backgroundColor: colors.surface },
             ]}
           >
-            <Text
-              style={[
-                styles.tabText,
-                activeTab === 'Businesses' && styles.activeTabText,
-              ]}
-            >
-              Businesses ({businesses.length})
+            <Text style={styles.emptyIcon}>♡</Text>
+            <Text style={[styles.emptyTitle, { color: colors.text }]}>
+              No favorites yet
             </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            onPress={() => setActiveTab('Products')}
-            style={[
-              styles.tab,
-              activeTab === 'Products' && styles.activeTab,
-            ]}
-          >
-            <Text
-              style={[
-                styles.tabText,
-                activeTab === 'Products' && styles.activeTabText,
-              ]}
-            >
-              Products ({products.length})
+            <Text style={[styles.emptyDescription, { color: colors.textMuted }]}>
+              Save products and services by tapping the heart button
+              on a listing.
             </Text>
-          </TouchableOpacity>
-        </View>
 
-        {/* Business Favorites */}
-        {activeTab === 'Businesses' && (
+            <TouchableOpacity
+              style={[
+                styles.discoverButton,
+                { backgroundColor: colors.primary },
+              ]}
+              onPress={() => router.push("/(tabs)/discover")}
+            >
+              <Text style={styles.discoverButtonText}>
+                Explore Listings
+              </Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          /* Favorites list */
           <View style={styles.listContainer}>
-            {businesses.length === 0 ? (
-              <View style={styles.emptyContainer}>
-                <Text style={styles.emptyIcon}>♡</Text>
-                <Text style={styles.emptyTitle}>No saved businesses</Text>
-                <Text style={styles.emptyText}>
-                  Businesses you save will appear here.
-                </Text>
-              </View>
-            ) : (
-              businesses.map((business) => (
-                <View key={business.id} style={styles.card}>
-                  <Image
-                    source={{ uri: business.image }}
-                    style={styles.businessImage}
-                  />
+            {favorites.map((listing) => (
+              <View
+                key={listing.id}
+                style={[
+                  styles.favoriteCard,
+                  {
+                    backgroundColor: colors.card,
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
+                <TouchableOpacity
+                  style={styles.cardMain}
+                  activeOpacity={0.8}
+                  onPress={() => openListingDetails(listing.id)}
+                >
+                  {listing.imageURL || listing.imageURLs?.[0] ? (
+                    <Image
+                      source={{
+                        uri: listing.imageURL || listing.imageURLs?.[0],
+                      }}
+                      style={[
+                        styles.listingImage,
+                        { backgroundColor: colors.surfaceAlt },
+                      ]}
+                    />
+                  ) : (
+                    <View
+                      style={[
+                        styles.imagePlaceholder,
+                        { backgroundColor: colors.primarySoft },
+                      ]}
+                    >
+                      <Text style={styles.placeholderIcon}>
+                        {listing.type === "SERVICE" ? "🛠️" : "📦"}
+                      </Text>
+                    </View>
+                  )}
 
-                  <View style={styles.cardDetails}>
-                    <Text style={styles.cardTitle}>
-                      {business.name}
+                  <View style={styles.listingInfo}>
+                    <Text
+                      style={[styles.listingType, { color: colors.primary }]}
+                      numberOfLines={1}
+                    >
+                      {listing.type === "SERVICE"
+                        ? "SERVICE"
+                        : "PRODUCT"}
                     </Text>
-                    <Text style={styles.cardSubtitle}>
-                      {business.category}
+
+                    <Text
+                      style={[styles.listingTitle, { color: colors.text }]}
+                      numberOfLines={2}
+                    >
+                      {listing.title}
                     </Text>
-                    <Text style={styles.location}>
-                      📍 {business.location}
+
+                    <Text
+                      style={[
+                        styles.businessName,
+                        { color: colors.textMuted },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {listing.businessName || "Business"}
                     </Text>
-                    <Text style={styles.rating}>
-                      ★ {business.rating}
+
+                    <Text style={[styles.price, { color: colors.primary }]}>
+                      {formatPrice(listing.price)}
+                    </Text>
+
+                    <Text
+                      style={[
+                        styles.availability,
+                        listing.availability === "AVAILABLE"
+                          ? { color: colors.primary }
+                          : { color: colors.danger },
+                      ]}
+                    >
+                      {listing.availability === "AVAILABLE"
+                        ? "Available"
+                        : "Unavailable"}
                     </Text>
                   </View>
+                </TouchableOpacity>
 
-                  <TouchableOpacity
-                    onPress={() => removeBusiness(business.id)}
-                    style={styles.removeButton}
-                  >
-                    <Text style={styles.removeIcon}>♥</Text>
-                  </TouchableOpacity>
-                </View>
-              ))
-            )}
+                {/* Remove favorite */}
+                <TouchableOpacity
+                  style={styles.removeButton}
+                  disabled={removingId === listing.id}
+                  onPress={() => handleRemoveFavorite(listing.id)}
+                >
+                  {removingId === listing.id ? (
+                    <ActivityIndicator
+                      size="small"
+                      color="#E0445A"
+                    />
+                  ) : (
+                    <Text style={styles.removeHeart}>♥</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            ))}
           </View>
         )}
 
-        {/* Product Favorites */}
-        {activeTab === 'Products' && (
-          <View style={styles.productGrid}>
-            {products.length === 0 ? (
-              <View style={styles.emptyContainer}>
-                <Text style={styles.emptyIcon}>♡</Text>
-                <Text style={styles.emptyTitle}>No saved products</Text>
-                <Text style={styles.emptyText}>
-                  Products you save will appear here.
-                </Text>
-              </View>
-            ) : (
-              products.map((product) => (
-                <View key={product.id} style={styles.productCard}>
-                  <Image
-                    source={{ uri: product.image }}
-                    style={styles.productImage}
-                  />
-
-                  <TouchableOpacity
-                    onPress={() => removeProduct(product.id)}
-                    style={styles.removeProductButton}
-                  >
-                    <Text style={styles.removeIcon}>♥</Text>
-                  </TouchableOpacity>
-
-                  <View style={styles.productDetails}>
-                    <Text style={styles.cardTitle}>
-                      {product.name}
-                    </Text>
-                    <Text style={styles.cardSubtitle}>
-                      {product.business}
-                    </Text>
-                    <Text style={styles.price}>
-                      {product.price}
-                    </Text>
-                  </View>
-                </View>
-              ))
-            )}
-          </View>
-        )}
-
-        <View style={{ height: 30 }} />
+        <View style={{ height: 35 }} />
       </ScrollView>
     </SafeAreaView>
   );
@@ -212,160 +289,200 @@ export default function FavoritesScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: "#FFFFFF",
   },
+
   header: {
     paddingHorizontal: 20,
-    paddingTop: 15,
-    paddingBottom: 20,
+    paddingTop: 20,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
   },
+
   title: {
-    fontSize: 27,
-    fontWeight: '800',
-    color: '#172B24',
+    fontSize: 25,
+    fontWeight: "800",
+    color: "#172B24",
   },
+
   subtitle: {
-    fontSize: 13,
-    color: '#888888',
-    marginTop: 7,
-  },
-  tabContainer: {
-    flexDirection: 'row',
-    marginHorizontal: 20,
-    padding: 5,
-    backgroundColor: '#F3F6F3',
-    borderRadius: 13,
-  },
-  tab: {
-    flex: 1,
-    paddingVertical: 12,
-    alignItems: 'center',
-    borderRadius: 10,
-  },
-  activeTab: {
-    backgroundColor: '#159B62',
-  },
-  tabText: {
     fontSize: 12,
-    color: '#777777',
-    fontWeight: '600',
+    color: "#888888",
+    marginTop: 6,
   },
-  activeTabText: {
-    color: '#FFFFFF',
+
+  heartContainer: {
+    width: 48,
+    height: 48,
+    borderRadius: 16,
+    backgroundColor: "#FCE8ED",
+    alignItems: "center",
+    justifyContent: "center",
   },
+
+  headerHeart: {
+    fontSize: 27,
+    color: "#E0445A",
+  },
+
+  countContainer: {
+    marginHorizontal: 20,
+    marginTop: 25,
+    marginBottom: 15,
+  },
+
+  countText: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: "#777777",
+  },
+
+  loader: {
+    marginTop: 60,
+  },
+
+  emptyContainer: {
+    marginHorizontal: 20,
+    marginTop: 55,
+    padding: 28,
+    borderRadius: 18,
+    backgroundColor: "#F7F9F7",
+    alignItems: "center",
+  },
+
+  emptyIcon: {
+    fontSize: 65,
+    color: "#E0445A",
+  },
+
+  emptyTitle: {
+    fontSize: 18,
+    fontWeight: "700",
+    color: "#172B24",
+    marginTop: 15,
+  },
+
+  emptyDescription: {
+    fontSize: 12,
+    lineHeight: 20,
+    color: "#888888",
+    textAlign: "center",
+    marginTop: 8,
+  },
+
+  discoverButton: {
+    backgroundColor: "#159B62",
+    paddingHorizontal: 25,
+    paddingVertical: 13,
+    borderRadius: 12,
+    marginTop: 22,
+  },
+
+  discoverButtonText: {
+    color: "#FFFFFF",
+    fontSize: 12,
+    fontWeight: "700",
+  },
+
   listContainer: {
     paddingHorizontal: 20,
-    marginTop: 20,
   },
-  card: {
-    flexDirection: 'row',
-    padding: 10,
+
+  favoriteCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#FFFFFF",
     borderWidth: 1,
-    borderColor: '#EEEEEE',
+    borderColor: "#EEEEEE",
     borderRadius: 15,
-    marginBottom: 13,
-    alignItems: 'center',
+    marginBottom: 14,
+    padding: 10,
   },
-  businessImage: {
-    width: 90,
-    height: 95,
-    borderRadius: 11,
-    backgroundColor: '#F1F4F1',
+
+  cardMain: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
   },
-  cardDetails: {
+
+  listingImage: {
+    width: 105,
+    height: 115,
+    borderRadius: 12,
+    backgroundColor: "#F0F4F0",
+  },
+
+  imagePlaceholder: {
+    width: 105,
+    height: 115,
+    borderRadius: 12,
+    backgroundColor: "#F0F7F2",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+
+  placeholderIcon: {
+    fontSize: 35,
+  },
+
+  listingInfo: {
     flex: 1,
     marginLeft: 12,
   },
-  cardTitle: {
+
+  listingType: {
+    color: "#159B62",
+    fontSize: 9,
+    fontWeight: "800",
+    marginBottom: 5,
+  },
+
+  listingTitle: {
+    color: "#172B24",
     fontSize: 13,
-    fontWeight: '700',
-    color: '#172B24',
+    fontWeight: "700",
   },
-  cardSubtitle: {
-    fontSize: 11,
-    color: '#888888',
+
+  businessName: {
+    color: "#999999",
+    fontSize: 10,
     marginTop: 5,
   },
-  location: {
-    fontSize: 11,
-    color: '#777777',
-    marginTop: 7,
-  },
-  rating: {
-    fontSize: 11,
-    color: '#D69B28',
-    fontWeight: '700',
-    marginTop: 5,
-  },
-  removeButton: {
-    padding: 8,
-  },
-  removeIcon: {
-    fontSize: 22,
-    color: '#159B62',
-  },
-  productGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    marginTop: 20,
-  },
-  productCard: {
-    width: '48%',
-    borderWidth: 1,
-    borderColor: '#EEEEEE',
-    borderRadius: 14,
-    overflow: 'hidden',
-    marginBottom: 15,
-    position: 'relative',
-  },
-  productImage: {
-    width: '100%',
-    height: 130,
-    backgroundColor: '#F1F4F1',
-  },
-  removeProductButton: {
-    position: 'absolute',
-    top: 9,
-    right: 9,
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: '#FFFFFF',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  productDetails: {
-    padding: 10,
-  },
+
   price: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#159B62',
-    marginTop: 8,
-  },
-  emptyContainer: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 70,
-    width: '100%',
-  },
-  emptyIcon: {
-    fontSize: 48,
-    color: '#159B62',
-  },
-  emptyTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#172B24',
-    marginTop: 15,
-  },
-  emptyText: {
-    fontSize: 12,
-    color: '#999999',
+    color: "#159B62",
+    fontSize: 14,
+    fontWeight: "800",
     marginTop: 7,
-    textAlign: 'center',
+  },
+
+  availability: {
+    fontSize: 10,
+    fontWeight: "600",
+    marginTop: 5,
+  },
+
+  available: {
+    color: "#159B62",
+  },
+
+  unavailable: {
+    color: "#D9534F",
+  },
+
+  removeButton: {
+    width: 35,
+    height: 35,
+    borderRadius: 12,
+    backgroundColor: "#FCE8ED",
+    justifyContent: "center",
+    alignItems: "center",
+    marginLeft: 5,
+  },
+
+  removeHeart: {
+    fontSize: 19,
+    color: "#E0445A",
   },
 });

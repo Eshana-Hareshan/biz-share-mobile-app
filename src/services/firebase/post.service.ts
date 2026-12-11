@@ -12,6 +12,7 @@ import {
   runTransaction,
   orderBy,
   increment,
+  Timestamp,
 } from "firebase/firestore";
 
 import { auth, db } from "./config";
@@ -19,6 +20,7 @@ import { auth, db } from "./config";
 export interface PostData {
   businessId: string;
   caption: string;
+  expiresAt: Date;
 }
 
 export interface Post {
@@ -35,6 +37,7 @@ export interface Post {
   likedBy?: string[];
   commentsCount: number;
   createdAt?: any;
+  expiresAt?: any;
 }
 
 export interface PostComment {
@@ -53,6 +56,18 @@ export const createPost = async (postData: PostData) => {
 
   if (!user) {
     throw new Error("Please log in to create a post.");
+  }
+
+  if (!(postData.expiresAt instanceof Date) ||
+      Number.isNaN(postData.expiresAt.getTime())) {
+    throw new Error("Please select a valid expiry date.");
+  }
+
+  const expiryDate = new Date(postData.expiresAt);
+  expiryDate.setHours(23, 59, 59, 999);
+
+  if (expiryDate.getTime() <= Date.now()) {
+    throw new Error("Please select a future expiry date.");
   }
 
   const businessRef = doc(db, "businesses", postData.businessId);
@@ -84,6 +99,7 @@ export const createPost = async (postData: PostData) => {
     likesCount: 0,
     likedBy: [],
     commentsCount: 0,
+    expiresAt: Timestamp.fromDate(expiryDate),
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
@@ -131,7 +147,7 @@ export const uploadPostImage = async (
   return imageURL;
 };
 
-// Get all active posts
+// Get active posts that have not expired
 export const getAllPosts = async () => {
   const postsQuery = query(
     collection(db, "posts"),
@@ -139,11 +155,20 @@ export const getAllPosts = async () => {
   );
 
   const snapshot = await getDocs(postsQuery);
+  const now = Date.now();
 
-  const posts = snapshot.docs.map((postDoc) => ({
-    id: postDoc.id,
-    ...postDoc.data(),
-  }));
+  const posts = snapshot.docs
+    .map((postDoc) => ({
+      id: postDoc.id,
+      ...postDoc.data(),
+    }))
+    .filter((post: any) => {
+      if (!post.expiresAt) return true;
+
+      const expiryTime = post.expiresAt?.toMillis?.();
+
+      return expiryTime && expiryTime > now;
+    });
 
   posts.sort((a: any, b: any) => {
     const dateA = a.createdAt?.toMillis?.() || 0;
@@ -183,6 +208,22 @@ export const getMyPosts = async () => {
   });
 
   return posts;
+};
+
+// Get expired posts belonging to the logged-in user
+export const getMyExpiredPosts = async () => {
+  const posts = await getMyPosts();
+  const now = Date.now();
+
+  return posts.filter((post: any) => {
+    if (post.status !== "ACTIVE" || !post.expiresAt) {
+      return false;
+    }
+
+    const expiryTime = post.expiresAt?.toMillis?.();
+
+    return expiryTime && expiryTime <= now;
+  });
 };
 
 // Like or unlike a post

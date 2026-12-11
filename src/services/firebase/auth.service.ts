@@ -1,12 +1,24 @@
+import {
+  GoogleSignin,
+  isSuccessResponse,
+} from "@react-native-google-signin/google-signin";
 
 import {
   doc,
   getDoc,
+  setDoc,
   updateDoc,
   serverTimestamp,
 } from "firebase/firestore";
 
-import { updateProfile,signOut } from "firebase/auth";
+import {
+  updateProfile,
+  signOut,
+  signInWithEmailAndPassword,
+  GoogleAuthProvider,
+  signInWithCredential,
+} from "firebase/auth";
+
 import { auth, db } from "./config";
 
 export interface UserProfile {
@@ -18,6 +30,70 @@ export interface UserProfile {
   createdAt?: any;
   updatedAt?: any;
 }
+
+// Login with email and password
+export const loginWithEmail = async (
+  email: string,
+  password: string
+) => {
+  const userCredential = await signInWithEmailAndPassword(
+    auth,
+    email.trim().toLowerCase(),
+    password
+  );
+
+  return userCredential.user;
+};
+
+// Login with Google
+export const loginWithGoogle = async () => {
+
+  GoogleSignin.configure({
+    webClientId:
+      "19049226685-t1i0gp2m1qkfbfbjulirmfq4j306hocs.apps.googleusercontent.com",
+  });
+
+  await GoogleSignin.hasPlayServices({
+    showPlayServicesUpdateDialog: true,
+  });
+
+  const response = await GoogleSignin.signIn();
+
+  if (!isSuccessResponse(response)) {
+    return null;
+  }
+
+  const idToken = response.data.idToken;
+
+  if (!idToken) {
+    throw new Error("Google Sign-In did not return an ID token.");
+  }
+
+  const credential = GoogleAuthProvider.credential(idToken);
+
+  const userCredential = await signInWithCredential(
+    auth,
+    credential
+  );
+
+  const user = userCredential.user;
+
+  const userRef = doc(db, "users", user.uid);
+  const userSnapshot = await getDoc(userRef);
+
+  if (!userSnapshot.exists()) {
+    await setDoc(userRef, {
+      uid: user.uid,
+      name: user.displayName || "",
+      email: user.email || "",
+      photoURL: user.photoURL || null,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  }
+
+  return user;
+};
 
 // Get current user's profile
 export const getUserProfile = async (): Promise<UserProfile | null> => {

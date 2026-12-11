@@ -10,11 +10,13 @@ import {
   Image,
   ActivityIndicator,
   Alert,
+  Platform,
 } from "react-native";
 
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
+import DateTimePicker from "@react-native-community/datetimepicker";
 import { Ionicons } from "@expo/vector-icons";
 
 import { getMyBusinesses } from "@/services/firebase/business.service";
@@ -22,6 +24,7 @@ import {
   createPost,
   uploadPostImage,
 } from "@/services/firebase/post.service";
+
 export default function CreatePostScreen() {
   const router = useRouter();
 
@@ -30,10 +33,17 @@ export default function CreatePostScreen() {
   const [caption, setCaption] = useState("");
   const [imageUri, setImageUri] = useState<string | null>(null);
 
+  const [expiryDate, setExpiryDate] = useState(() => {
+    const date = new Date();
+    date.setDate(date.getDate() + 7);
+    return date;
+  });
+
+  const [showDatePicker, setShowDatePicker] = useState(false);
+
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
-  // Load user's approved businesses
   useEffect(() => {
     loadBusinesses();
   }, []);
@@ -59,7 +69,6 @@ export default function CreatePostScreen() {
     }
   };
 
-  // Select post image
   const pickImage = async () => {
     try {
       const permission =
@@ -93,52 +102,84 @@ export default function CreatePostScreen() {
     setImageUri(null);
   };
 
-  // Save post will be connected to Firebase in the next step
-    const handleCreatePost = async () => {
+  const handleExpiryDateChange = (
+    event: any,
+    selectedDate?: Date
+  ) => {
+    if (Platform.OS === "android") {
+      setShowDatePicker(false);
+    }
+
+    if (event.type === "dismissed" || !selectedDate) {
+      return;
+    }
+
+    setExpiryDate(selectedDate);
+  };
+
+  const handleCreatePost = async () => {
     if (!selectedBusiness) {
-        Alert.alert("Select business", "Please select a business.");
-        return;
+      Alert.alert("Select business", "Please select a business.");
+      return;
     }
 
     if (!caption.trim() && !imageUri) {
-        Alert.alert(
+      Alert.alert(
         "Empty post",
         "Please write something or select an image."
-        );
-        return;
+      );
+      return;
+    }
+
+    const selectedExpiry = new Date(expiryDate);
+    selectedExpiry.setHours(23, 59, 59, 999);
+
+    if (selectedExpiry.getTime() <= Date.now()) {
+      Alert.alert(
+        "Invalid expiry date",
+        "Please select a future date."
+      );
+      return;
     }
 
     try {
-        setSaving(true);
+      setSaving(true);
 
-        // Save post details to Firestore
-        const postId = await createPost({
+      const postId = await createPost({
         businessId: selectedBusiness,
         caption: caption.trim(),
-        });
+        expiresAt: expiryDate,
+      });
 
-        // Upload image if one was selected
-        if (imageUri) {
+      if (imageUri) {
         await uploadPostImage(postId, imageUri);
-        }
+      }
 
-        Alert.alert("Success", "Your post has been published!", [
+      Alert.alert("Success", "Your post has been published!", [
         {
-            text: "OK",
-            onPress: () => router.back(),
+          text: "OK",
+          onPress: () => router.back(),
         },
-        ]);
+      ]);
     } catch (error: any) {
-        console.log("Post creation error:", error);
+      console.log("Post creation error:", error);
 
-        Alert.alert(
+      Alert.alert(
         "Post creation failed",
         error.message || "Something went wrong. Please try again."
-        );
+      );
     } finally {
-        setSaving(false);
+      setSaving(false);
     }
-    };
+  };
+
+  const formatDate = (date: Date) => {
+    return date.toLocaleDateString("en-GB", {
+      day: "2-digit",
+      month: "long",
+      year: "numeric",
+    });
+  };
 
   return (
     <SafeAreaView style={styles.container}>
@@ -146,7 +187,6 @@ export default function CreatePostScreen() {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        {/* Header */}
         <View style={styles.header}>
           <TouchableOpacity
             style={styles.backButton}
@@ -160,7 +200,6 @@ export default function CreatePostScreen() {
           <View style={{ width: 40 }} />
         </View>
 
-        {/* Introduction */}
         <View style={styles.intro}>
           <Text style={styles.title}>Share something new.</Text>
           <Text style={styles.subtitle}>
@@ -254,7 +293,7 @@ export default function CreatePostScreen() {
           </Text>
         </View>
 
-        {/* Image */}
+        {/* Post image */}
         <View style={styles.section}>
           <Text style={styles.label}>Post image</Text>
 
@@ -294,7 +333,54 @@ export default function CreatePostScreen() {
           )}
         </View>
 
-        {/* Publish */}
+        {/* Expiry date */}
+        <View style={styles.section}>
+          <Text style={styles.label}>Post expiry date</Text>
+
+          <TouchableOpacity
+            style={styles.datePickerButton}
+            onPress={() => setShowDatePicker(true)}
+          >
+            <Ionicons
+              name="calendar-outline"
+              size={22}
+              color="#159B62"
+            />
+
+            <View style={styles.dateDetails}>
+              <Text style={styles.dateTitle}>
+                {formatDate(expiryDate)}
+              </Text>
+
+              <Text style={styles.dateDescription}>
+                Your post will disappear from Discover on this date.
+              </Text>
+            </View>
+
+            <Ionicons
+              name="chevron-forward"
+              size={20}
+              color="#888888"
+            />
+          </TouchableOpacity>
+
+          {showDatePicker && (
+            <DateTimePicker
+              value={expiryDate}
+              mode="date"
+              display={Platform.OS === "ios" ? "spinner" : "default"}
+              minimumDate={new Date()}
+              onChange={handleExpiryDateChange}
+            />
+          )}
+
+          <Text style={styles.expiryNote}>
+            After expiry, the post disappears from Discover.
+            Only you can see it in your Expired Posts section.
+          </Text>
+        </View>
+
+        {/* Publish button */}
         <TouchableOpacity
           style={[
             styles.publishButton,
@@ -304,10 +390,21 @@ export default function CreatePostScreen() {
           onPress={handleCreatePost}
           disabled={loading || saving || businesses.length === 0}
         >
-          <Text style={styles.publishButtonText}>
-            Publish Post
-          </Text>
-          <Ionicons name="arrow-forward" size={19} color="#FFFFFF" />
+          {saving ? (
+            <ActivityIndicator color="#FFFFFF" />
+          ) : (
+            <>
+              <Text style={styles.publishButtonText}>
+                Publish Post
+              </Text>
+
+              <Ionicons
+                name="arrow-forward"
+                size={19}
+                color="#FFFFFF"
+              />
+            </>
+          )}
         </TouchableOpacity>
 
         <View style={{ height: 35 }} />
@@ -471,6 +568,35 @@ const styles = StyleSheet.create({
     backgroundColor: "#D9534F",
     justifyContent: "center",
     alignItems: "center",
+  },
+  datePickerButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 15,
+    borderWidth: 1,
+    borderColor: "#DDE9DF",
+    borderRadius: 14,
+    backgroundColor: "#F7FBF8",
+  },
+  dateDetails: {
+    flex: 1,
+    marginLeft: 12,
+  },
+  dateTitle: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#172B24",
+  },
+  dateDescription: {
+    fontSize: 11,
+    color: "#888888",
+    marginTop: 5,
+  },
+  expiryNote: {
+    fontSize: 11,
+    color: "#888888",
+    lineHeight: 17,
+    marginTop: 10,
   },
   publishButton: {
     marginHorizontal: 20,

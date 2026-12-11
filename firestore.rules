@@ -1,0 +1,140 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(ownerId) {
+      return isSignedIn() && request.auth.uid == ownerId;
+    }
+
+    function isValidRatingValue(val) {
+      return val is int && val >= 1 && val <= 5;
+    }
+
+    function isValidAggregateUpdate() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      return changed.hasOnly(['averageRating', 'totalRatings', 'totalStars', 'reviewsMap', 'updatedAt'])
+        && request.resource.data.totalRatings is int
+        && request.resource.data.totalRatings >= 0
+        && request.resource.data.totalStars is number
+        && request.resource.data.totalStars >= 0
+        && request.resource.data.averageRating is number
+        && request.resource.data.averageRating >= 0
+        && request.resource.data.averageRating <= 5;
+    }
+
+    // Users collection (extended with selectedLocation & locationPreference)
+    match /users/{userId} {
+      allow read, write: if isOwner(userId);
+    }
+
+    // Businesses collection
+    match /businesses/{businessId} {
+      allow read: if isSignedIn();
+
+      allow create: if isSignedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.status == 'PENDING'
+        && request.resource.data.isVerified == false;
+
+      allow update: if (
+        isOwner(resource.data.ownerId)
+        && request.resource.data.ownerId == resource.data.ownerId
+      ) || (
+        isSignedIn()
+        && isValidAggregateUpdate()
+      );
+
+      allow delete: if isOwner(resource.data.ownerId);
+    }
+
+    // Listings collection (products & services)
+    match /listings/{listingId} {
+      allow read: if isSignedIn();
+
+      allow create: if isSignedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.type in ['PRODUCT', 'SERVICE']
+        && get(/databases/$(database)/documents/businesses/$(request.resource.data.businessId)).data.ownerId == request.auth.uid
+        && get(/databases/$(database)/documents/businesses/$(request.resource.data.businessId)).data.status == 'APPROVED';
+
+      allow update: if (
+        isOwner(resource.data.ownerId)
+        && request.resource.data.ownerId == resource.data.ownerId
+      ) || (
+        isSignedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'likedBy',
+          'dislikedBy',
+          'favoritedBy',
+          'likesCount',
+          'dislikesCount',
+          'favoritesCount',
+          'updatedAt'
+        ])
+      ) || (
+        isSignedIn()
+        && request.auth.uid != resource.data.ownerId
+        && isValidAggregateUpdate()
+      );
+
+      allow delete: if isOwner(resource.data.ownerId);
+    }
+
+    // Ratings collection (one active rating per user per listing via deterministic ID)
+    match /ratings/{ratingId} {
+      allow read: if isSignedIn();
+
+      allow create: if isSignedIn()
+        && ratingId == (request.resource.data.listingId + '_' + request.auth.uid)
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.listingType in ['PRODUCT', 'SERVICE']
+        && isValidRatingValue(request.resource.data.rating)
+        && get(/databases/$(database)/documents/listings/$(request.resource.data.listingId)).data.ownerId != request.auth.uid
+        && get(/databases/$(database)/documents/businesses/$(request.resource.data.businessId)).data.ownerId != request.auth.uid;
+
+      allow update: if isSignedIn()
+        && resource.data.userId == request.auth.uid
+        && ratingId == (resource.data.listingId + '_' + request.auth.uid)
+        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.listingId == resource.data.listingId
+        && request.resource.data.businessId == resource.data.businessId
+        && request.resource.data.listingType == resource.data.listingType
+        && isValidRatingValue(request.resource.data.rating);
+
+      allow delete: if isSignedIn()
+        && resource.data.userId == request.auth.uid;
+    }
+
+    // Posts & Comments collections (existing social features)
+    match /posts/{postId} {
+      allow read: if isSignedIn();
+
+      allow create: if isSignedIn()
+        && request.resource.data.ownerId == request.auth.uid;
+
+      allow update: if isOwner(resource.data.ownerId) || (
+        isSignedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'likedBy',
+          'likesCount',
+          'commentsCount',
+          'updatedAt'
+        ])
+      );
+
+      allow delete: if isOwner(resource.data.ownerId);
+
+      match /comments/{commentId} {
+        allow read: if isSignedIn();
+        allow create: if isSignedIn()
+          && request.resource.data.userId == request.auth.uid;
+        allow delete: if isSignedIn()
+          && resource.data.userId == request.auth.uid;
+      }
+    }
+  }
+}

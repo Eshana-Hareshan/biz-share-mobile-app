@@ -6,13 +6,16 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
+  StatusBar,
 } from "react-native";
 
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
+import { useAppTheme } from "@/context/theme-context";
 
 export default function CreateScreen() {
   const router = useRouter();
+  const { colors } = useAppTheme();
 
   const actions = [
     {
@@ -42,21 +45,38 @@ export default function CreateScreen() {
   ];
 
   return (
-    <SafeAreaView style={styles.container}>
-      <ScrollView showsVerticalScrollIndicator={false}>
+    <SafeAreaView
+      edges={["top"]}
+      style={[styles.container, { backgroundColor: colors.background }]}
+    >
+      <StatusBar barStyle={colors.statusBarStyle} />
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: 96 }}
+      >
         <View style={styles.header}>
-          <Text style={styles.title}>Create</Text>
-          <Text style={styles.subtitle}>
+          <Text style={[styles.title, { color: colors.text }]}>Create</Text>
+          <Text style={[styles.subtitle, { color: colors.textMuted }]}>
             Grow your business with BizShare.
           </Text>
         </View>
 
-        <View style={styles.welcomeCard}>
-          <Text style={styles.welcomeTitle}>
+        <View
+          style={[
+            styles.welcomeCard,
+            { backgroundColor: colors.primarySoft },
+          ]}
+        >
+          <Text style={[styles.welcomeTitle, { color: colors.primaryText }]}>
             Bring your business to life.
           </Text>
 
-          <Text style={styles.welcomeDescription}>
+          <Text
+            style={[
+              styles.welcomeDescription,
+              { color: colors.textSecondary },
+            ]}
+          >
             Create your business profile, showcase your products,
             and connect with new customers.
           </Text>
@@ -64,53 +84,82 @@ export default function CreateScreen() {
           <Text style={styles.welcomeIcon}>🚀</Text>
         </View>
 
-        <Text style={styles.sectionTitle}>
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>
           What would you like to create?
         </Text>
 
         {actions.map((item) => (
           <TouchableOpacity
             key={item.title}
-            style={styles.actionCard}
+            style={[
+              styles.actionCard,
+              { backgroundColor: colors.card, borderColor: colors.border },
+            ]}
             onPress={() => router.push(item.route as any)}
           >
-            <View style={styles.iconContainer}>
+            <View
+              style={[
+                styles.iconContainer,
+                { backgroundColor: colors.primarySoft },
+              ]}
+            >
               <Text style={styles.actionIcon}>{item.icon}</Text>
             </View>
 
             <View style={styles.actionContent}>
-              <Text style={styles.actionTitle}>{item.title}</Text>
-              <Text style={styles.actionDescription}>
+              <Text style={[styles.actionTitle, { color: colors.text }]}>
+                {item.title}
+              </Text>
+              <Text
+                style={[
+                  styles.actionDescription,
+                  { color: colors.textMuted },
+                ]}
+              >
                 {item.description}
               </Text>
             </View>
 
-            <Text style={styles.arrow}>›</Text>
+            <Text style={[styles.arrow, { color: colors.primary }]}>›</Text>
           </TouchableOpacity>
         ))}
 
         {/* Create Post */}
         <TouchableOpacity
-          style={styles.actionCard}
+          style={[
+            styles.actionCard,
+            { backgroundColor: colors.card, borderColor: colors.border },
+          ]}
           onPress={() => router.push("/create-post")}
         >
-          <View style={styles.iconContainer}>
+          <View
+            style={[
+              styles.iconContainer,
+              { backgroundColor: colors.primarySoft },
+            ]}
+          >
             <Text style={styles.actionIcon}>📝</Text>
           </View>
 
           <View style={styles.actionContent}>
-            <Text style={styles.actionTitle}>Create a Post</Text>
-            <Text style={styles.actionDescription}>
+            <Text style={[styles.actionTitle, { color: colors.text }]}>
+              Create a Post
+            </Text>
+            <Text
+              style={[styles.actionDescription, { color: colors.textMuted }]}
+            >
               Share updates, offers, photos, and promotions.
             </Text>
           </View>
 
-          <Text style={styles.arrow}>›</Text>
+          <Text style={[styles.arrow, { color: colors.primary }]}>›</Text>
         </TouchableOpacity>
 
-        <View style={styles.tipCard}>
-          <Text style={styles.tipTitle}>💡 BizShare tip</Text>
-          <Text style={styles.tipDescription}>
+        <View style={[styles.tipCard, { backgroundColor: colors.surface }]}>
+          <Text style={[styles.tipTitle, { color: colors.text }]}>
+            💡 BizShare tip
+          </Text>
+          <Text style={[styles.tipDescription, { color: colors.textMuted }]}>
             Start by creating your business profile. You can then
             add products, services, and posts to your business.
           </Text>

@@ -1,56 +1,195 @@
-# Welcome to your Expo app 👋
+# BizShare - Business Sharing Mobile Application
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+**BizShare** is a mobile application developed using React Native and Expo. It provides a platform where approved business owners can share business-related posts, images, and promotions with other users.
 
-## Get started
+The application uses Firebase for authentication and real-time data management, with additional backend services for email verification and account security.
 
-1. Install dependencies
+## 🚀 Features
 
-   ```bash
-   npm install
-   ```
+- **User Authentication**
+  - Email and password registration and login.
+  - Google Sign-In integration.
+  - Email OTP verification.
+  - Password reset with OTP verification.
 
-2. Start the app
+- **Business Management**
+  - Business owner authentication.
+  - Business approval-based posting access.
+  - Only approved business owners can publish posts.
 
-   ```bash
-   npx expo start
-   ```
+- **Post Management**
+  - Create business posts with captions and images.
+  - Upload images using Cloudinary.
+  - Select post expiration dates.
+  - View active and expired posts.
+  - Delete posts.
 
-In the output, you'll find options to open the app in a
+- **Social Interaction**
+  - Like posts.
+  - Comment on posts.
+  - View business-related content.
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+- **Post Expiration**
+  - Automatically distinguish active and expired posts.
+  - Allow owners to view their expired posts.
+  - Scheduled deletion after 365 days from expiration (requires cleanup configuration).
 
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+## 🛠️ Technologies Used
 
-## Get a fresh project
+### Frontend
+- React Native
+- Expo
+- TypeScript
+- Expo Router
 
-When you're ready, run:
+### Backend
+- Node.js
+- Express.js
+- Firebase Admin SDK
+- Nodemailer
 
-```bash
-npm run reset-project
+### Database & Services
+- Firebase Authentication
+- Cloud Firestore
+- Cloudinary
+- Google Sign-In
+- AsyncStorage
+
+### Development Tools
+- Visual Studio Code
+- Git & GitHub
+- Expo EAS Build
+
+## 📁 Project Structure
+
+```text
+biz-share-mobile-app/
+│
+├── app/                  # Application screens and navigation
+├── assets/               # Images, icons and other assets
+├── components/           # Reusable UI components
+├── constants/            # Application constants
+├── hooks/                # Custom React hooks
+├── services/             # Firebase and API services
+│
+├── otp-server.js         # OTP verification backend
+├── app.json              # Expo configuration
+├── eas.json              # EAS build configuration
+├── package.json          # Dependencies and scripts
+├── tsconfig.json         # TypeScript configuration
+│
+└── README.md
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+*The structure above describes the main project areas.*
 
-### Other setup steps
+## ⚙️ Installation and Setup
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+### 1. Clone the Repository
 
-## Learn more
+```bash
+git clone https://github.com/Eshana-Hareshan/biz-share-mobile-app.git
+```
 
-To learn more about developing your project with Expo, look at the following resources:
+### 2. Navigate to the Project
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+```bash
+cd biz-share-mobile-app
+```
 
-## Join the community
+### 3. Install Dependencies
 
-Join our community of developers creating universal apps.
+```bash
+npm install
+```
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+### 4. Configure Environment Variables
+
+Create a `.env` file in the project root.
+
+```env
+GMAIL_USER=your-email@gmail.com
+GMAIL_APP_PASSWORD=your-gmail-app-password
+OTP_SECRET=your-secret-key
+PORT=5000
+```
+
+These variables are used by the OTP verification backend.
+
+### 5. Configure Firebase
+
+1. Create a Firebase project.
+2. Enable Firebase Authentication.
+3. Configure the required authentication providers.
+4. Create a Cloud Firestore database.
+5. Configure Firebase Admin SDK.
+6. Add your Firebase configuration to the application.
+7. Place the required `google-services.json` file in the appropriate project location.
+
+**Important:** Never upload Firebase service account credentials or private API keys to GitHub.
+
+### 6. Run the Application
+
+Start both the OTP backend and Expo development server:
+
+```bash
+npm run dev
+```
+
+Alternatively, run them separately:
+
+Start the backend:
+
+```bash
+npm run server
+```
+
+Start the Expo application:
+
+```bash
+npm start
+```
+
+## 📱 Available Scripts
+
+| Command | Description |
+|---|---|
+| `npm start` | Start Expo development server |
+| `npm run android` | Run Android application |
+| `npm run ios` | Run iOS application |
+| `npm run web` | Run web version |
+| `npm run lint` | Check code quality |
+| `npm run server` | Start OTP backend |
+| `npm run dev` | Start backend and Expo together |
+
+## 🔐 Security Notes
+
+- Keep `.env` files private.
+- Never commit `serviceAccountKey.json`.
+- Never expose Firebase Admin credentials.
+- Configure appropriate Firebase Security Rules.
+- Use Gmail App Passwords instead of regular account passwords.
+- Use a secure OTP secret in production.
+
+## 📦 Android Build
+
+The application uses Expo Application Services (EAS) for Android builds.
+
+To create an Android build:
+
+```bash
+npx eas build --platform android
+```
+
+Build profiles are configured in `eas.json`.
+
+## 👨‍💻 Developer
+
+**Eshana Hareshan**
+
+- GitHub: [Eshana-Hareshan](https://github.com/Eshana-Hareshan)
+- LinkedIn: [Eshana Hareshan](https://www.linkedin.com/in/eshana-hareshan-a911853a6/)
+
+## 📄 License
+
+This project was developed for educational and academic purposes.

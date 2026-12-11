@@ -18,6 +18,7 @@ import { auth, db } from "./config";
 export interface ListingData {
   businessId: string;
   type: "PRODUCT" | "SERVICE";
+  listingType?: "PRODUCT" | "SERVICE";
   title: string;
   category: string;
   description: string;
@@ -30,7 +31,8 @@ export interface Listing extends ListingData {
   ownerId: string;
   businessName: string;
   imageURL?: string | null;
-  status: "ACTIVE" | "INACTIVE";
+  imageURLs?: string[];
+  status: "ACTIVE" | "SOLD" | "UNAVAILABLE";
 
   likesCount?: number;
   dislikesCount?: number;
@@ -40,14 +42,16 @@ export interface Listing extends ListingData {
   dislikedBy?: string[];
   favoritedBy?: string[];
 
+  averageRating?: number;
+  totalRatings?: number;
+  totalStars?: number;
+
   createdAt?: any;
   updatedAt?: any;
 }
 
 // Create a product or service
-export const createListing = async (
-  listingData: ListingData
-) => {
+export const createListing = async (listingData: ListingData) => {
   const user = auth.currentUser;
 
   if (!user) {
@@ -73,13 +77,13 @@ export const createListing = async (
 
   const listingRef = await addDoc(collection(db, "listings"), {
     ...listingData,
-
+    listingType: listingData.type,
     ownerId: user.uid,
     businessName: business.name,
     imageURL: null,
+    imageURLs: [],
     status: "ACTIVE",
 
-    // Reactions and favorites
     likesCount: 0,
     dislikesCount: 0,
     favoritesCount: 0,
@@ -87,6 +91,10 @@ export const createListing = async (
     likedBy: [],
     dislikedBy: [],
     favoritedBy: [],
+
+    averageRating: 0,
+    totalRatings: 0,
+    totalStars: 0,
 
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
@@ -116,8 +124,42 @@ export const getMyListings = async () => {
   }));
 };
 
+// Get listings saved by the logged-in user
+export const getMyFavoriteListings = async () => {
+  const user = auth.currentUser;
+
+  if (!user) {
+    throw new Error("Please log in to view your favorites.");
+  }
+
+  const favoritesQuery = query(
+    collection(db, "listings"),
+    where("favoritedBy", "array-contains", user.uid)
+  );
+
+  const snapshot = await getDocs(favoritesQuery);
+
+  const favorites = snapshot.docs
+    .map((listingDoc) => ({
+      id: listingDoc.id,
+      ...listingDoc.data(),
+    }))
+    .filter(
+      (listing: any) => listing.status === "ACTIVE"
+    );
+
+  favorites.sort((a: any, b: any) => {
+    const dateA = a.createdAt?.toMillis?.() || 0;
+    const dateB = b.createdAt?.toMillis?.() || 0;
+
+    return dateB - dateA;
+  });
+
+  return favorites;
+};
+
 // Get one listing
-export const getListingById = async (listingId: string) => {
+export const getListingById = async (listingId: string): Promise<Listing> => {
   const listingRef = doc(db, "listings", listingId);
   const listingSnapshot = await getDoc(listingRef);
 
@@ -127,8 +169,53 @@ export const getListingById = async (listingId: string) => {
 
   return {
     id: listingSnapshot.id,
-    ...listingSnapshot.data(),
+    ...(listingSnapshot.data() as Omit<Listing, "id">),
   };
+};
+
+// Get active listings belonging to a specific business
+export const getListingsByBusinessId = async (
+  businessId: string,
+  businessName?: string
+): Promise<Listing[]> => {
+  const listingsQuery = query(
+    collection(db, "listings"),
+    where("businessId", "==", businessId)
+  );
+
+  const snapshot = await getDocs(listingsQuery);
+  let rawDocs = snapshot.docs;
+
+  // Fallback for legacy listings that may have been linked by businessName
+  if (rawDocs.length === 0 && businessName?.trim()) {
+    const fallbackQuery = query(
+      collection(db, "listings"),
+      where("businessName", "==", businessName.trim())
+    );
+    const fallbackSnap = await getDocs(fallbackQuery);
+    rawDocs = fallbackSnap.docs;
+  }
+
+  const listings = rawDocs
+    .map((listingDoc) => ({
+      id: listingDoc.id,
+      ...(listingDoc.data() as Omit<Listing, "id">),
+    }))
+    .filter(
+      (item) =>
+        !item.status ||
+        item.status === "ACTIVE" ||
+        item.status === "UNAVAILABLE" ||
+        (item.status as string) === "AVAILABLE"
+    );
+
+  listings.sort((a, b) => {
+    const dateA = a.createdAt?.toMillis?.() || 0;
+    const dateB = b.createdAt?.toMillis?.() || 0;
+    return dateB - dateA;
+  });
+
+  return listings;
 };
 
 // Update a listing
@@ -166,6 +253,7 @@ export const updateListing = async (
 
   await updateDoc(listingRef, {
     ...listingData,
+    listingType: listingData.type,
     businessName: businessSnapshot.data().name,
     updatedAt: serverTimestamp(),
   });
@@ -188,8 +276,48 @@ export const deleteListing = async (listingId: string) => {
     throw new Error("Listing not found.");
   }
 
-  if (listingSnapshot.data().ownerId !== user.uid) {
+  const listingData = listingSnapshot.data();
+
+  if (listingData.ownerId !== user.uid) {
     throw new Error("You are not allowed to delete this listing.");
+  }
+
+  // Clean up associated ratings and subtract them from the business aggregate
+  const ratingsSnap = await getDocs(
+    query(collection(db, "ratings"), where("listingId", "==", listingId))
+  );
+
+  let removedStars = 0;
+  let removedCount = 0;
+
+  for (const ratingDoc of ratingsSnap.docs) {
+    removedStars += Number(ratingDoc.data().rating || 0);
+    removedCount += 1;
+    await deleteDoc(ratingDoc.ref);
+  }
+
+  if (removedCount > 0 && listingData.businessId) {
+    const businessRef = doc(db, "businesses", listingData.businessId);
+    await runTransaction(db, async (transaction) => {
+      const bizSnap = await transaction.get(businessRef);
+      if (!bizSnap.exists()) return;
+      const biz = bizSnap.data();
+      const prevCount = Number(biz.totalRatings || 0);
+      const prevStars = Number(
+        biz.totalStars ?? (biz.averageRating || 0) * prevCount
+      );
+      const nextCount = Math.max(0, prevCount - removedCount);
+      const nextStars = Math.max(0, prevStars - removedStars);
+      const nextAverage =
+        nextCount > 0 ? Number((nextStars / nextCount).toFixed(2)) : 0;
+
+      transaction.update(businessRef, {
+        totalRatings: nextCount,
+        totalStars: nextStars,
+        averageRating: nextAverage,
+        updatedAt: serverTimestamp(),
+      });
+    });
   }
 
   await deleteDoc(listingRef);
@@ -197,33 +325,14 @@ export const deleteListing = async (listingId: string) => {
   return true;
 };
 
-// Upload a listing image to Cloudinary
-export const uploadListingImage = async (
+const uploadSingleListingPhotoToCloudinary = async (
   listingId: string,
   imageUri: string
-) => {
-  const user = auth.currentUser;
-
-  if (!user) {
-    throw new Error("Please log in to upload an image.");
-  }
-
-  const listingRef = doc(db, "listings", listingId);
-  const listingSnapshot = await getDoc(listingRef);
-
-  if (!listingSnapshot.exists()) {
-    throw new Error("Listing not found.");
-  }
-
-  if (listingSnapshot.data().ownerId !== user.uid) {
-    throw new Error("You are not allowed to update this listing.");
-  }
-
+): Promise<string> => {
   const response = await fetch(imageUri);
   const blob = await response.blob();
 
   const formData = new FormData();
-
   formData.append("file", blob as any);
   formData.append("upload_preset", "bizshare_profiles");
   formData.append("folder", `bizshare/listing-images/${listingId}`);
@@ -244,14 +353,62 @@ export const uploadListingImage = async (
     );
   }
 
-  const imageURL = result.secure_url;
+  return result.secure_url as string;
+};
+
+// Upload up to 3 listing images (keeping already-uploaded remote URLs)
+export const uploadListingImages = async (
+  listingId: string,
+  imageUris: string[]
+): Promise<string[]> => {
+  const user = auth.currentUser;
+
+  if (!user) {
+    throw new Error("Please log in to upload images.");
+  }
+
+  const listingRef = doc(db, "listings", listingId);
+  const listingSnapshot = await getDoc(listingRef);
+
+  if (!listingSnapshot.exists()) {
+    throw new Error("Listing not found.");
+  }
+
+  if (listingSnapshot.data().ownerId !== user.uid) {
+    throw new Error("You are not allowed to update this listing.");
+  }
+
+  const cappedUris = imageUris.filter(Boolean).slice(0, 3);
+  const finalURLs: string[] = [];
+
+  for (const uri of cappedUris) {
+    if (uri.startsWith("http://") || uri.startsWith("https://")) {
+      finalURLs.push(uri);
+    } else {
+      const uploadedUrl = await uploadSingleListingPhotoToCloudinary(
+        listingId,
+        uri
+      );
+      finalURLs.push(uploadedUrl);
+    }
+  }
 
   await updateDoc(listingRef, {
-    imageURL,
+    imageURLs: finalURLs,
+    imageURL: finalURLs[0] || null,
     updatedAt: serverTimestamp(),
   });
 
-  return imageURL;
+  return finalURLs;
+};
+
+// Upload a single listing image to Cloudinary
+export const uploadListingImage = async (
+  listingId: string,
+  imageUri: string
+) => {
+  const urls = await uploadListingImages(listingId, [imageUri]);
+  return urls[0] || null;
 };
 
 // Get all active listings from all businesses
@@ -355,9 +512,7 @@ export const toggleListingReaction = async (
 };
 
 // Add or remove a product or service from Favorites
-export const toggleListingFavorite = async (
-  listingId: string
-) => {
+export const toggleListingFavorite = async (listingId: string) => {
   const user = auth.currentUser;
 
   if (!user) {
@@ -393,4 +548,34 @@ export const toggleListingFavorite = async (
       favoritesCount: updatedFavoritedBy.length,
     };
   });
+};
+
+// Update listing status
+export const updateListingStatus = async (
+  listingId: string,
+  status: "ACTIVE" | "SOLD" | "UNAVAILABLE"
+) => {
+  const user = auth.currentUser;
+
+  if (!user) {
+    throw new Error("Please log in to update listing status.");
+  }
+
+  const listingRef = doc(db, "listings", listingId);
+  const listingSnapshot = await getDoc(listingRef);
+
+  if (!listingSnapshot.exists()) {
+    throw new Error("Listing not found.");
+  }
+
+  if (listingSnapshot.data().ownerId !== user.uid) {
+    throw new Error("You are not allowed to update this listing.");
+  }
+
+  await updateDoc(listingRef, {
+    status,
+    updatedAt: serverTimestamp(),
+  });
+
+  return true;
 };

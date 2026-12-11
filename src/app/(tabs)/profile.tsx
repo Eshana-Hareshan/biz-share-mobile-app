@@ -1,4 +1,3 @@
-
 import React, { useState, useCallback } from "react";
 import {
   View,
@@ -9,10 +8,12 @@ import {
   Image,
   Alert,
   ActivityIndicator,
+  StatusBar,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter, useFocusEffect } from "expo-router";
 import { useAuth } from "@/context/auth-context";
+import { useAppTheme } from "@/context/theme-context";
 import { logoutUser } from "@/services/firebase/auth.service";
 import {
   getUserProfile,
@@ -40,18 +41,24 @@ const menuItems = [
   },
   {
     id: "4",
-    icon: "⚙️",
-    title: "Settings",
-    subtitle: "Account and preferences",
+    icon: "🕒",
+    title: "Expired Posts",
+    subtitle: "View your expired business posts",
   },
   {
     id: "5",
+    icon: "⚙️",
+    title: "Settings",
+    subtitle: "Theme, feed & app preferences",
+  },
+  {
+    id: "6",
     icon: "❓",
     title: "Help & Support",
     subtitle: "Get assistance",
   },
   {
-    id: "6",
+    id: "7",
     icon: "ℹ️",
     title: "About BizShare",
     subtitle: "Learn more about us",
@@ -61,12 +68,12 @@ const menuItems = [
 export default function ProfileScreen() {
   const router = useRouter();
   const { user } = useAuth();
+  const { colors } = useAppTheme();
 
   const [loggingOut, setLoggingOut] = useState(false);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [profileLoading, setProfileLoading] = useState(true);
 
-  // Load user profile from Firestore
   const loadProfile = async () => {
     try {
       const userProfile = await getUserProfile();
@@ -85,12 +92,42 @@ export default function ProfileScreen() {
     }, [])
   );
 
-  // Open Edit Profile screen
-  const handleEditProfile = () => {
-    router.push("/edit-profile");
+  const handleOpenSettings = () => {
+    router.push("/settings");
   };
 
-  // Logout
+  const handleMenuPress = (item: (typeof menuItems)[number]) => {
+    if (item.title === "Settings") {
+      handleOpenSettings();
+      return;
+    }
+
+    if (item.title === "Expired Posts") {
+      router.push("/expired-posts");
+      return;
+    }
+
+    if (item.title === "My Businesses") {
+      router.push("/my-businesses");
+      return;
+    }
+
+    if (item.title === "My Products & Services") {
+      router.push("/my-listings");
+      return;
+    }
+
+    if (item.title === "About BizShare") {
+      Alert.alert(
+        "About BizShare",
+        "BizShare helps you discover local businesses, products, services, and community updates."
+      );
+      return;
+    }
+
+    Alert.alert(item.title, "This feature will be available soon.");
+  };
+
   const handleLogout = () => {
     Alert.alert(
       "Log Out",
@@ -123,21 +160,34 @@ export default function ProfileScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <ScrollView showsVerticalScrollIndicator={false}>
-        {/* Header */}
+    <SafeAreaView
+      edges={["top"]}
+      style={[styles.container, { backgroundColor: colors.background }]}
+    >
+      <StatusBar barStyle={colors.statusBarStyle} />
+
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: 96 }}
+      >
         <View style={styles.header}>
-          <Text style={styles.headerTitle}>My Profile</Text>
+          <Text style={[styles.headerTitle, { color: colors.text }]}>
+            My Profile
+          </Text>
 
           <TouchableOpacity
-            style={styles.settingsButton}
-            onPress={() => Alert.alert("Settings", "Settings will be available soon.")}
+            style={[
+              styles.settingsButton,
+              { backgroundColor: colors.primarySoft },
+            ]}
+            onPress={handleOpenSettings}
           >
-            <Text style={styles.settingsIcon}>⚙</Text>
+            <Text style={[styles.settingsIcon, { color: colors.primary }]}>
+              ⚙
+            </Text>
           </TouchableOpacity>
         </View>
 
-        {/* Profile Information */}
         <View style={styles.profileSection}>
           <View style={styles.avatarContainer}>
             <Image
@@ -147,107 +197,155 @@ export default function ProfileScreen() {
                   user?.photoURL ||
                   "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=300",
               }}
-              style={styles.avatar}
+              style={[
+                styles.avatar,
+                { backgroundColor: colors.primarySoft },
+              ]}
             />
 
-            <View style={styles.onlineIndicator} />
+            <View
+              style={[
+                styles.onlineIndicator,
+                {
+                  backgroundColor: colors.primary,
+                  borderColor: colors.background,
+                },
+              ]}
+            />
           </View>
 
           {profileLoading ? (
             <ActivityIndicator
               size="small"
-              color="#159B62"
+              color={colors.primary}
               style={styles.profileLoader}
             />
           ) : (
             <>
-              <Text style={styles.userName}>
+              <Text style={[styles.userName, { color: colors.text }]}>
                 {profile?.name || user?.displayName || "BizShare User"}
               </Text>
 
-              <Text style={styles.userEmail}>
+              <Text style={[styles.userEmail, { color: colors.textMuted }]}>
                 {profile?.email || user?.email || "No email available"}
               </Text>
             </>
           )}
 
-          <TouchableOpacity
-            style={styles.editButton}
+          {/* <TouchableOpacity
+            style={[
+              styles.editButton,
+              { backgroundColor: colors.primarySoft },
+            ]}
             onPress={handleEditProfile}
           >
-            <Text style={styles.editButtonText}>Edit Profile</Text>
-          </TouchableOpacity>
+            <Text style={[styles.editButtonText, { color: colors.primary }]}>
+              Edit Profile
+            </Text>
+          </TouchableOpacity> */}
         </View>
 
-        {/* Profile Statistics */}
-        <View style={styles.statsContainer}>
+        <View
+          style={[
+            styles.statsContainer,
+            { backgroundColor: colors.surface },
+          ]}
+        >
           <View style={styles.statItem}>
-            <Text style={styles.statNumber}>00</Text>
-            <Text style={styles.statLabel}>Businesses</Text>
+            <Text style={[styles.statNumber, { color: colors.text }]}>00</Text>
+            <Text style={[styles.statLabel, { color: colors.textMuted }]}>
+              Businesses
+            </Text>
           </View>
 
-          <View style={styles.statDivider} />
+          <View
+            style={[styles.statDivider, { backgroundColor: colors.border }]}
+          />
 
           <View style={styles.statItem}>
-            <Text style={styles.statNumber}>00</Text>
-            <Text style={styles.statLabel}>Followers</Text>
+            <Text style={[styles.statNumber, { color: colors.text }]}>00</Text>
+            <Text style={[styles.statLabel, { color: colors.textMuted }]}>
+              Followers
+            </Text>
           </View>
 
-          <View style={styles.statDivider} />
+          <View
+            style={[styles.statDivider, { backgroundColor: colors.border }]}
+          />
 
           <View style={styles.statItem}>
-            <Text style={styles.statNumber}>00</Text>
-            <Text style={styles.statLabel}>Following</Text>
+            <Text style={[styles.statNumber, { color: colors.text }]}>00</Text>
+            <Text style={[styles.statLabel, { color: colors.textMuted }]}>
+              Following
+            </Text>
           </View>
         </View>
 
-        {/* Account Menu */}
         <View style={styles.menuSection}>
-          <Text style={styles.sectionTitle}>My Account</Text>
+          <Text style={[styles.sectionTitle, { color: colors.text }]}>
+            My Account
+          </Text>
 
           {menuItems.map((item) => (
             <TouchableOpacity
               key={item.id}
-              style={styles.menuItem}
-              onPress={() =>
-                Alert.alert(item.title, "This feature will be available soon.")
-              }
+              style={[
+                styles.menuItem,
+                { borderBottomColor: colors.border },
+              ]}
+              onPress={() => handleMenuPress(item)}
             >
-              <View style={styles.menuIconContainer}>
+              <View
+                style={[
+                  styles.menuIconContainer,
+                  { backgroundColor: colors.primarySoft },
+                ]}
+              >
                 <Text style={styles.menuIcon}>{item.icon}</Text>
               </View>
 
               <View style={styles.menuContent}>
-                <Text style={styles.menuTitle}>{item.title}</Text>
-                <Text style={styles.menuSubtitle}>{item.subtitle}</Text>
+                <Text style={[styles.menuTitle, { color: colors.text }]}>
+                  {item.title}
+                </Text>
+                <Text
+                  style={[styles.menuSubtitle, { color: colors.textMuted }]}
+                >
+                  {item.subtitle}
+                </Text>
               </View>
 
-              <Text style={styles.arrow}>›</Text>
+              <Text style={[styles.arrow, { color: colors.textMuted }]}>›</Text>
             </TouchableOpacity>
           ))}
         </View>
 
-        {/* Logout Button */}
         <TouchableOpacity
           style={[
             styles.logoutButton,
+            { borderColor: colors.dangerSoft, backgroundColor: colors.surface },
             loggingOut && styles.disabledButton,
           ]}
           onPress={handleLogout}
           disabled={loggingOut}
         >
           {loggingOut ? (
-            <ActivityIndicator color="#D9534F" />
+            <ActivityIndicator color={colors.danger} />
           ) : (
             <>
-              <Text style={styles.logoutIcon}>↪</Text>
-              <Text style={styles.logoutText}>Log Out</Text>
+              <Text style={[styles.logoutIcon, { color: colors.danger }]}>
+                ↪
+              </Text>
+              <Text style={[styles.logoutText, { color: colors.danger }]}>
+                Log Out
+              </Text>
             </>
           )}
         </TouchableOpacity>
 
-        {/* App Version */}
-        <Text style={styles.version}>BizShare v1.0.0</Text>
+        <Text style={[styles.version, { color: colors.textMuted }]}>
+          BizShare v1.0.0
+        </Text>
 
         <View style={{ height: 30 }} />
       </ScrollView>
@@ -258,7 +356,6 @@ export default function ProfileScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#FFFFFF",
   },
   header: {
     paddingHorizontal: 20,
@@ -271,19 +368,16 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 27,
     fontWeight: "800",
-    color: "#172B24",
   },
   settingsButton: {
     width: 42,
     height: 42,
     borderRadius: 13,
-    backgroundColor: "#F0F7F2",
     alignItems: "center",
     justifyContent: "center",
   },
   settingsIcon: {
     fontSize: 23,
-    color: "#159B62",
   },
   profileSection: {
     alignItems: "center",
@@ -296,7 +390,6 @@ const styles = StyleSheet.create({
     width: 95,
     height: 95,
     borderRadius: 48,
-    backgroundColor: "#EAF6EE",
   },
   onlineIndicator: {
     position: "absolute",
@@ -305,9 +398,7 @@ const styles = StyleSheet.create({
     width: 17,
     height: 17,
     borderRadius: 9,
-    backgroundColor: "#159B62",
     borderWidth: 3,
-    borderColor: "#FFFFFF",
   },
   profileLoader: {
     marginTop: 15,
@@ -315,12 +406,10 @@ const styles = StyleSheet.create({
   userName: {
     fontSize: 19,
     fontWeight: "800",
-    color: "#172B24",
     marginTop: 13,
   },
   userEmail: {
     fontSize: 12,
-    color: "#999999",
     marginTop: 5,
   },
   editButton: {
@@ -328,12 +417,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 28,
     paddingVertical: 10,
     borderRadius: 10,
-    backgroundColor: "#EAF6EE",
   },
   editButtonText: {
     fontSize: 12,
     fontWeight: "700",
-    color: "#159B62",
   },
   statsContainer: {
     flexDirection: "row",
@@ -341,7 +428,6 @@ const styles = StyleSheet.create({
     marginTop: 10,
     paddingVertical: 19,
     borderRadius: 15,
-    backgroundColor: "#F6F8F6",
     justifyContent: "space-around",
     alignItems: "center",
   },
@@ -352,17 +438,14 @@ const styles = StyleSheet.create({
   statNumber: {
     fontSize: 19,
     fontWeight: "800",
-    color: "#172B24",
   },
   statLabel: {
     fontSize: 11,
-    color: "#888888",
     marginTop: 5,
   },
   statDivider: {
     width: 1,
     height: 35,
-    backgroundColor: "#E2E8E3",
   },
   menuSection: {
     marginTop: 30,
@@ -371,7 +454,6 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 17,
     fontWeight: "700",
-    color: "#172B24",
     marginBottom: 12,
   },
   menuItem: {
@@ -379,13 +461,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingVertical: 14,
     borderBottomWidth: 1,
-    borderBottomColor: "#F1F1F1",
   },
   menuIconContainer: {
     width: 43,
     height: 43,
     borderRadius: 13,
-    backgroundColor: "#F0F7F2",
     justifyContent: "center",
     alignItems: "center",
   },
@@ -399,16 +479,13 @@ const styles = StyleSheet.create({
   menuTitle: {
     fontSize: 13,
     fontWeight: "700",
-    color: "#172B24",
   },
   menuSubtitle: {
     fontSize: 10,
-    color: "#999999",
     marginTop: 4,
   },
   arrow: {
     fontSize: 25,
-    color: "#AAAAAA",
   },
   logoutButton: {
     marginHorizontal: 20,
@@ -416,7 +493,6 @@ const styles = StyleSheet.create({
     height: 50,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#F0DADA",
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -426,18 +502,15 @@ const styles = StyleSheet.create({
   },
   logoutIcon: {
     fontSize: 19,
-    color: "#D9534F",
     marginRight: 9,
   },
   logoutText: {
     fontSize: 13,
     fontWeight: "700",
-    color: "#D9534F",
   },
   version: {
     textAlign: "center",
     fontSize: 10,
-    color: "#AAAAAA",
     marginTop: 18,
   },
 });

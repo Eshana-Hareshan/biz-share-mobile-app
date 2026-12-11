@@ -10,7 +10,8 @@ import {
   updateProfile,
 } from "firebase/auth";
 
-import { auth, db, storage } from "./config";
+import { auth, db } from "./config";
+import { LocationData, LocationPreference } from "@/utils/location";
 
 export interface UserProfile {
   uid: string;
@@ -18,6 +19,8 @@ export interface UserProfile {
   email: string;
   photoURL: string | null;
   phoneNumber?: string;
+  selectedLocation?: LocationData | null;
+  locationPreference?: LocationPreference | null;
   createdAt?: any;
   updatedAt?: any;
 }

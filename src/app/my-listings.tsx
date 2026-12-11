@@ -19,8 +19,11 @@ import { Ionicons } from "@expo/vector-icons";
 import {
   getMyListings,
   deleteListing,
+  updateListingStatus,
   Listing,
 } from "@/services/firebase/listing.service";
+
+type ListingStatus = "ACTIVE" | "SOLD" | "UNAVAILABLE";
 
 export default function MyListingsScreen() {
   const router = useRouter();
@@ -28,6 +31,7 @@ export default function MyListingsScreen() {
   const [listings, setListings] = useState<Listing[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
 
   const loadListings = async () => {
     try {
@@ -60,6 +64,65 @@ export default function MyListingsScreen() {
       pathname: "/listing-details",
       params: { id: listingId },
     });
+  };
+
+  const handleStatusChange = (
+    listing: Listing,
+    newStatus: ListingStatus
+  ) => {
+    if (listing.status === newStatus) {
+      return;
+    }
+
+    const statusLabels: Record<ListingStatus, string> = {
+      ACTIVE: "Active",
+      SOLD: "Sold",
+      UNAVAILABLE: "Unavailable",
+    };
+
+    Alert.alert(
+      "Change Listing Status",
+      `Change "${listing.title}" to ${statusLabels[newStatus]}?`,
+      [
+        {
+          text: "Cancel",
+          style: "cancel",
+        },
+        {
+          text: "Confirm",
+          onPress: async () => {
+            try {
+              setUpdatingId(listing.id);
+
+              await updateListingStatus(
+                listing.id,
+                newStatus
+              );
+
+              setListings((previous) =>
+                previous.map((item) =>
+                  item.id === listing.id
+                    ? { ...item, status: newStatus }
+                    : item
+                )
+              );
+
+              Alert.alert(
+                "Success",
+                `Listing status changed to ${statusLabels[newStatus]}.`
+              );
+            } catch (error: any) {
+              Alert.alert(
+                "Error",
+                error.message || "Unable to update listing status."
+              );
+            } finally {
+              setUpdatingId(null);
+            }
+          },
+        },
+      ]
+    );
   };
 
   const handleDelete = (listing: Listing) => {
@@ -98,111 +161,225 @@ export default function MyListingsScreen() {
     );
   };
 
-  const renderListing = ({ item }: { item: Listing }) => (
-    <View style={styles.card}>
+  const getStatusStyle = (status: ListingStatus) => {
+    switch (status) {
+      case "ACTIVE":
+        return styles.activeStatus;
+      case "SOLD":
+        return styles.soldStatus;
+      case "UNAVAILABLE":
+        return styles.unavailableStatus;
+      default:
+        return styles.activeStatus;
+    }
+  };
 
-      {/* Listing Details Navigation */}
-      <TouchableOpacity
-        activeOpacity={0.85}
-        onPress={() => openListingDetails(item.id)}
-      >
-        {item.imageURL ? (
-          <Image
-            source={{ uri: item.imageURL }}
-            style={styles.listingImage}
-          />
-        ) : (
-          <View style={styles.imagePlaceholder}>
-            <Ionicons
-              name="image-outline"
-              size={38}
-              color="#999"
+  const getStatusLabel = (status: ListingStatus) => {
+    switch (status) {
+      case "ACTIVE":
+        return "ACTIVE";
+      case "SOLD":
+        return "SOLD";
+      case "UNAVAILABLE":
+        return "UNAVAILABLE";
+      default:
+        return status;
+    }
+  };
+
+  const renderListing = ({ item }: { item: Listing }) => {
+    const status = item.status as ListingStatus;
+    const isUpdating = updatingId === item.id;
+
+    return (
+      <View style={styles.card}>
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={() => openListingDetails(item.id)}
+        >
+          {item.imageURL ? (
+            <Image
+              source={{ uri: item.imageURL }}
+              style={styles.listingImage}
             />
-          </View>
-        )}
+          ) : (
+            <View style={styles.imagePlaceholder}>
+              <Ionicons
+                name="image-outline"
+                size={38}
+                color="#999"
+              />
+            </View>
+          )}
 
-        <View style={styles.cardContent}>
-          <View style={styles.topRow}>
-            <View style={styles.typeBadge}>
-              <Text style={styles.typeText}>
-                {item.type}
+          <View style={styles.cardContent}>
+            <View style={styles.topRow}>
+              <View style={styles.typeBadge}>
+                <Text style={styles.typeText}>
+                  {item.type}
+                </Text>
+              </View>
+
+              <Text
+                style={[
+                  styles.availability,
+                  item.availability === "AVAILABLE"
+                    ? styles.available
+                    : styles.unavailable,
+                ]}
+              >
+                {item.availability}
               </Text>
             </View>
 
-            <Text
+            <Text style={styles.title}>
+              {item.title}
+            </Text>
+
+            <Text style={styles.businessName}>
+              {item.businessName}
+            </Text>
+
+            <Text style={styles.price}>
+              LKR {Number(item.price).toLocaleString("en-LK")}
+            </Text>
+
+            <Text style={styles.category}>
+              {item.category}
+            </Text>
+
+            <View style={styles.detailsHint}>
+              <Text style={styles.detailsHintText}>
+                View listing details
+              </Text>
+              <Ionicons
+                name="chevron-forward"
+                size={16}
+                color="#159B62"
+              />
+            </View>
+          </View>
+        </TouchableOpacity>
+
+        {/* Listing Status */}
+        <View style={styles.statusSection}>
+          <Text style={styles.statusHeading}>
+            Listing Status
+          </Text>
+
+          <View
+            style={[
+              styles.currentStatus,
+              getStatusStyle(status),
+            ]}
+          >
+            <Text style={styles.currentStatusText}>
+              {getStatusLabel(status)}
+            </Text>
+          </View>
+
+          <Text style={styles.changeStatusLabel}>
+            Change status:
+          </Text>
+
+          <View style={styles.statusOptions}>
+            <TouchableOpacity
+              disabled={isUpdating}
               style={[
-                styles.availability,
-                item.availability === "AVAILABLE"
-                  ? styles.available
-                  : styles.unavailable,
+                styles.statusButton,
+                styles.activeButton,
+                status === "ACTIVE" && styles.selectedActive,
               ]}
+              onPress={() =>
+                handleStatusChange(item, "ACTIVE")
+              }
             >
-              {item.availability}
-            </Text>
+              <Text style={styles.activeButtonText}>
+                Active
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              disabled={isUpdating}
+              style={[
+                styles.statusButton,
+                styles.soldButton,
+                status === "SOLD" && styles.selectedSold,
+              ]}
+              onPress={() =>
+                handleStatusChange(item, "SOLD")
+              }
+            >
+              <Text style={styles.soldButtonText}>
+                Sold
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              disabled={isUpdating}
+              style={[
+                styles.statusButton,
+                styles.unavailableButton,
+                status === "UNAVAILABLE" &&
+                  styles.selectedUnavailable,
+              ]}
+              onPress={() =>
+                handleStatusChange(item, "UNAVAILABLE")
+              }
+            >
+              <Text style={styles.unavailableButtonText}>
+                Unavailable
+              </Text>
+            </TouchableOpacity>
           </View>
 
-          <Text style={styles.title}>
-            {item.title}
-          </Text>
-
-          <Text style={styles.businessName}>
-            {item.businessName}
-          </Text>
-
-          <Text style={styles.price}>
-            LKR {Number(item.price).toLocaleString("en-LK")}
-          </Text>
-
-          <Text style={styles.category}>
-            {item.category}
-          </Text>
-
-          <View style={styles.detailsHint}>
-            <Text style={styles.detailsHintText}>
-              View listing details
-            </Text>
-            <Ionicons
-              name="chevron-forward"
-              size={16}
-              color="#159B62"
-            />
-          </View>
+          {isUpdating && (
+            <View style={styles.updatingRow}>
+              <ActivityIndicator
+                size="small"
+                color="#159B62"
+              />
+              <Text style={styles.updatingText}>
+                Updating status...
+              </Text>
+            </View>
+          )}
         </View>
-      </TouchableOpacity>
 
-      {/* Edit and Delete Actions */}
-      <View style={styles.actionRow}>
-        <TouchableOpacity
-          style={styles.editButton}
-          onPress={() =>
-            router.push({
-              pathname: "/edit-listing",
-              params: { id: item.id },
-            })
-          }
-        >
-          <Ionicons
-            name="create-outline"
-            size={18}
-            color="#2563EB"
-          />
-          <Text style={styles.editText}>Edit</Text>
-        </TouchableOpacity>
+        {/* Edit and Delete Actions */}
+        <View style={styles.actionRow}>
+          <TouchableOpacity
+            style={styles.editButton}
+            onPress={() =>
+              router.push({
+                pathname: "/edit-listing",
+                params: { id: item.id },
+              })
+            }
+          >
+            <Ionicons
+              name="create-outline"
+              size={18}
+              color="#2563EB"
+            />
+            <Text style={styles.editText}>Edit</Text>
+          </TouchableOpacity>
 
-        <TouchableOpacity
-          style={styles.deleteButton}
-          onPress={() => handleDelete(item)}
-        >
-          <Ionicons
-            name="trash-outline"
-            size={18}
-            color="#DC2626"
-          />
-          <Text style={styles.deleteText}>Delete</Text>
-        </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.deleteButton}
+            onPress={() => handleDelete(item)}
+          >
+            <Ionicons
+              name="trash-outline"
+              size={18}
+              color="#DC2626"
+            />
+            <Text style={styles.deleteText}>Delete</Text>
+          </TouchableOpacity>
+        </View>
       </View>
-    </View>
-  );
+    );
+  };
 
   if (loading) {
     return (
@@ -251,7 +428,8 @@ export default function MyListingsScreen() {
         </Text>
 
         <Text style={styles.summaryCount}>
-          {listings.length} {listings.length === 1 ? "listing" : "listings"}
+          {listings.length}{" "}
+          {listings.length === 1 ? "listing" : "listings"}
         </Text>
       </View>
 
@@ -440,6 +618,108 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: "#159B62",
     fontWeight: "600",
+  },
+  statusSection: {
+    paddingHorizontal: 15,
+    paddingVertical: 14,
+    borderTopWidth: 1,
+    borderTopColor: "#E5E7EB",
+  },
+  statusHeading: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#111827",
+    marginBottom: 9,
+  },
+  currentStatus: {
+    alignSelf: "flex-start",
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 7,
+    marginBottom: 13,
+  },
+  currentStatusText: {
+    fontSize: 11,
+    fontWeight: "800",
+  },
+  activeStatus: {
+    backgroundColor: "#DCFCE7",
+  },
+  soldStatus: {
+    backgroundColor: "#DBEAFE",
+  },
+  unavailableStatus: {
+    backgroundColor: "#FEE2E2",
+  },
+  changeStatusLabel: {
+    color: "#64748B",
+    fontSize: 12,
+    marginBottom: 9,
+  },
+  statusOptions: {
+    flexDirection: "row",
+    gap: 7,
+  },
+  statusButton: {
+    flex: 1,
+    paddingVertical: 10,
+    paddingHorizontal: 4,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  activeButton: {
+    backgroundColor: "#F0FDF4",
+    borderColor: "#BBF7D0",
+  },
+  selectedActive: {
+    backgroundColor: "#DCFCE7",
+    borderColor: "#16A34A",
+    borderWidth: 2,
+  },
+  activeButtonText: {
+    color: "#15803D",
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  soldButton: {
+    backgroundColor: "#EFF6FF",
+    borderColor: "#BFDBFE",
+  },
+  selectedSold: {
+    backgroundColor: "#DBEAFE",
+    borderColor: "#2563EB",
+    borderWidth: 2,
+  },
+  soldButtonText: {
+    color: "#1D4ED8",
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  unavailableButton: {
+    backgroundColor: "#FEF2F2",
+    borderColor: "#FECACA",
+  },
+  selectedUnavailable: {
+    backgroundColor: "#FEE2E2",
+    borderColor: "#DC2626",
+    borderWidth: 2,
+  },
+  unavailableButtonText: {
+    color: "#B91C1C",
+    fontSize: 10,
+    fontWeight: "700",
+  },
+  updatingRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginTop: 10,
+    gap: 8,
+  },
+  updatingText: {
+    fontSize: 12,
+    color: "#64748B",
   },
   actionRow: {
     flexDirection: "row",

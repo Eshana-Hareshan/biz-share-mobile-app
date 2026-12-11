@@ -1,4 +1,3 @@
-
 import { useEffect } from "react";
 import {
   DarkTheme,
@@ -8,13 +7,15 @@ import {
   useRouter,
   useSegments,
 } from "expo-router";
-import { useColorScheme } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 
 import { AnimatedSplashOverlay } from "@/components/animated-icon";
 import { AuthProvider, useAuth } from "@/context/auth-context";
+import { AppThemeProvider, useAppTheme } from "@/context/theme-context";
 
 function RootNavigator() {
   const { user, loading } = useAuth();
+  const { resolvedScheme } = useAppTheme();
   const segments = useSegments();
   const router = useRouter();
 
@@ -28,10 +29,12 @@ function RootNavigator() {
     } else if (user && inAuthGroup) {
       router.replace("/(tabs)");
     }
-  }, [user, loading, segments]);
+  }, [user, loading, segments, router]);
 
   return (
-    <>
+    <ThemeProvider
+      value={resolvedScheme === "dark" ? DarkTheme : DefaultTheme}
+    >
       <AnimatedSplashOverlay />
 
       <Stack
@@ -42,20 +45,18 @@ function RootNavigator() {
         <Stack.Screen name="(auth)" />
         <Stack.Screen name="(tabs)" />
       </Stack>
-    </>
+    </ThemeProvider>
   );
 }
 
 export default function RootLayout() {
-  const colorScheme = useColorScheme();
-
   return (
-    <AuthProvider>
-      <ThemeProvider
-        value={colorScheme === "dark" ? DarkTheme : DefaultTheme}
-      >
-        <RootNavigator />
-      </ThemeProvider>
-    </AuthProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <AuthProvider>
+        <AppThemeProvider>
+          <RootNavigator />
+        </AppThemeProvider>
+      </AuthProvider>
+    </GestureHandlerRootView>
   );
 }

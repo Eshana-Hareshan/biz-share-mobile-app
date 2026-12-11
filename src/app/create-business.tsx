@@ -1,5 +1,5 @@
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   View,
   Text,
@@ -9,14 +9,19 @@ import {
   TouchableOpacity,
   Alert,
   ActivityIndicator,
+  Linking,
 } from "react-native";
 
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 
-import {
-  createBusiness,
-} from "@/services/firebase/business.service";
+import { createBusiness } from "@/services/firebase/business.service";
+import BusinessLocationSection from "@/components/business-location-section";
+import { LocationData } from "@/utils/location";
+
+const DRAFT_KEY = "bizshare_business_draft";
+const PENDING_LOCATION_KEY = "bizshare_pending_business_location";
 
 const categories = [
   "Food & Beverages",
@@ -41,8 +46,106 @@ export default function CreateBusinessScreen() {
   const [phoneNumber, setPhoneNumber] = useState("");
   const [whatsappNumber, setWhatsappNumber] = useState("");
   const [address, setAddress] = useState("");
+  const [mapLocation, setMapLocation] = useState<LocationData | null>(null);
 
   const [loading, setLoading] = useState(false);
+  const [restoring, setRestoring] = useState(true);
+
+  // Restore the business form and any location received from Google Maps.
+  useEffect(() => {
+    const restoreDraft = async () => {
+      try {
+        const [savedDraft, savedLocation] = await Promise.all([
+          AsyncStorage.getItem(DRAFT_KEY),
+          AsyncStorage.getItem(PENDING_LOCATION_KEY),
+        ]);
+
+        if (savedDraft) {
+          const draft = JSON.parse(savedDraft);
+
+          setName(draft.name || "");
+          setCategory(draft.category || "");
+          setDescription(draft.description || "");
+          setPhoneNumber(draft.phoneNumber || "");
+          setWhatsappNumber(draft.whatsappNumber || "");
+          setAddress(draft.address || "");
+          setMapLocation(draft.mapLocation || null);
+        }
+
+        if (savedLocation) {
+          const location: LocationData = JSON.parse(savedLocation);
+
+          setMapLocation(location);
+
+          if (location.address) {
+            setAddress((current) => current || location.address);
+          }
+
+          await AsyncStorage.removeItem(PENDING_LOCATION_KEY);
+
+          Alert.alert(
+            "Location Received",
+            "Your Google Maps location has been added to the business form."
+          );
+        }
+      } catch (error) {
+        console.log("Restore Business Draft Error:", error);
+      } finally {
+        setRestoring(false);
+      }
+    };
+
+    restoreDraft();
+  }, []);
+
+  const handleLocationChange = (loc: LocationData | null) => {
+    setMapLocation(loc);
+
+    if (loc && !address.trim()) {
+      setAddress(loc.address);
+    }
+  };
+
+  // Save the form before opening Google Maps.
+  const handleSelectMap = async () => {
+    if (!address.trim()) {
+      Alert.alert(
+        "Business Address Required",
+        "Please enter your business address before selecting a map location."
+      );
+      return;
+    }
+
+    try {
+      const draft = {
+        name,
+        category,
+        description,
+        phoneNumber,
+        whatsappNumber,
+        address,
+        mapLocation,
+      };
+
+      await AsyncStorage.setItem(
+        DRAFT_KEY,
+        JSON.stringify(draft)
+      );
+
+      const mapsUrl =
+        "https://www.google.com/maps/search/?api=1&query=" +
+        encodeURIComponent(address.trim());
+
+      await Linking.openURL(mapsUrl);
+    } catch (error) {
+      console.log("Open Google Maps Error:", error);
+
+      Alert.alert(
+        "Unable to Open Maps",
+        "Please check whether Google Maps is installed or try again."
+      );
+    }
+  };
 
   const handleCreateBusiness = async () => {
     if (
@@ -69,10 +172,7 @@ export default function CreateBusinessScreen() {
 
     const whatsapp = whatsappNumber.trim();
 
-    if (
-      whatsapp &&
-      !/^\+?[0-9]{9,15}$/.test(whatsapp)
-    ) {
+    if (whatsapp && !/^\+?[0-9]{9,15}$/.test(whatsapp)) {
       Alert.alert(
         "Invalid WhatsApp Number",
         "Please enter a valid WhatsApp number."
@@ -90,7 +190,13 @@ export default function CreateBusinessScreen() {
         phoneNumber: phoneNumber.trim(),
         whatsappNumber: whatsapp,
         address: address.trim(),
+        location: mapLocation,
+        latitude: mapLocation?.latitude ?? null,
+        longitude: mapLocation?.longitude ?? null,
       });
+
+      await AsyncStorage.removeItem(DRAFT_KEY);
+      await AsyncStorage.removeItem(PENDING_LOCATION_KEY);
 
       Alert.alert(
         "Business Created",
@@ -113,6 +219,18 @@ export default function CreateBusinessScreen() {
       setLoading(false);
     }
   };
+
+  if (restoring) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <ActivityIndicator
+          size="large"
+          color="#159B62"
+          style={{ flex: 1 }}
+        />
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.container}>
@@ -149,16 +267,14 @@ export default function CreateBusinessScreen() {
                 key={item}
                 style={[
                   styles.categoryButton,
-                  category === item &&
-                    styles.selectedCategory,
+                  category === item && styles.selectedCategory,
                 ]}
                 onPress={() => setCategory(item)}
               >
                 <Text
                   style={[
                     styles.categoryText,
-                    category === item &&
-                      styles.selectedCategoryText,
+                    category === item && styles.selectedCategoryText,
                   ]}
                 >
                   {item}
@@ -205,6 +321,13 @@ export default function CreateBusinessScreen() {
             multiline
             numberOfLines={3}
             textAlignVertical="top"
+          />
+
+          <BusinessLocationSection
+            location={mapLocation}
+            address={address}
+            onSelectMap={handleSelectMap}
+            onChangeLocation={handleLocationChange}
           />
 
           <TouchableOpacity

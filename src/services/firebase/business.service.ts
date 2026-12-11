@@ -13,7 +13,11 @@ import {
 } from "firebase/firestore";
 
 import { auth, db } from "./config";
+import { LocationData } from "@/utils/location";
 
+export type BusinessLocation = LocationData;
+
+// Business data interface
 export interface BusinessData {
   name: string;
   category: string;
@@ -21,6 +25,27 @@ export interface BusinessData {
   phoneNumber: string;
   whatsappNumber: string;
   address: string;
+
+  // Optional Google Maps location
+  location?: BusinessLocation | null;
+  latitude?: number | null;
+  longitude?: number | null;
+}
+
+export interface Business extends BusinessData {
+  id: string;
+  ownerId: string;
+  ownerName?: string;
+  ownerEmail?: string;
+  logoURL?: string | null;
+  coverURL?: string | null;
+  status: string;
+  isVerified: boolean;
+  averageRating?: number;
+  totalRatings?: number;
+  totalStars?: number;
+  createdAt?: any;
+  updatedAt?: any;
 }
 
 // Create a new business
@@ -33,10 +58,17 @@ export const createBusiness = async (
     throw new Error("Please log in to create a business.");
   }
 
+  const normalizedLocation = businessData.location ?? null;
+
   const businessRef = await addDoc(
     collection(db, "businesses"),
     {
       ...businessData,
+      location: normalizedLocation,
+      latitude:
+        normalizedLocation?.latitude ?? businessData.latitude ?? null,
+      longitude:
+        normalizedLocation?.longitude ?? businessData.longitude ?? null,
       ownerId: user.uid,
       ownerName: user.displayName || "",
       ownerEmail: user.email || "",
@@ -44,6 +76,9 @@ export const createBusiness = async (
       coverURL: null,
       status: "PENDING",
       isVerified: false,
+      averageRating: 0,
+      totalRatings: 0,
+      totalStars: 0,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     }
@@ -85,9 +120,15 @@ export const updateBusiness = async (
   }
 
   const businessRef = doc(db, "businesses", businessId);
+  const normalizedLocation = businessData.location ?? null;
 
   await updateDoc(businessRef, {
     ...businessData,
+    location: normalizedLocation,
+    latitude:
+      normalizedLocation?.latitude ?? businessData.latitude ?? null,
+    longitude:
+      normalizedLocation?.longitude ?? businessData.longitude ?? null,
     updatedAt: serverTimestamp(),
   });
 
@@ -117,7 +158,6 @@ export const deleteBusiness = async (businessId: string) => {
 
   return true;
 };
-
 
 // Upload a business logo or cover image
 export const uploadBusinessImage = async (

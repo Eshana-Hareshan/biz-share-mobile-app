@@ -1,4 +1,3 @@
-
 import React, { useEffect, useState } from "react";
 import {
   View,
@@ -10,6 +9,7 @@ import {
   Image,
   ActivityIndicator,
   Alert,
+  StatusBar,
 } from "react-native";
 
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -20,15 +20,20 @@ import * as ImagePicker from "expo-image-picker";
 import {
   getListingById,
   updateListing,
-  uploadListingImage,
+  uploadListingImages,
   ListingData,
 } from "@/services/firebase/listing.service";
 
 import { getMyBusinesses } from "@/services/firebase/business.service";
+import CategoryPicker from "@/components/category-picker";
+import { useAppTheme } from "@/context/theme-context";
+
+const MAX_LISTING_PHOTOS = 3;
 
 export default function EditListingScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
+  const { colors } = useAppTheme();
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -45,52 +50,72 @@ export default function EditListingScreen() {
     "AVAILABLE" | "UNAVAILABLE"
   >("AVAILABLE");
 
-  const [imageURL, setImageURL] = useState<string | null>(null);
-  const [newImageUri, setNewImageUri] = useState<string | null>(null);
+  const [selectedImages, setSelectedImages] = useState<string[]>([]);
 
   useEffect(() => {
-    loadListing();
+    let mounted = true;
+    (async () => {
+      try {
+        if (!id || typeof id !== "string") {
+          throw new Error("Invalid listing ID.");
+        }
+
+        const [listing, businessData] = await Promise.all([
+          getListingById(id),
+          getMyBusinesses(),
+        ]);
+
+        if (!mounted) return;
+
+        const approvedBusinesses = businessData.filter(
+          (business: any) => business.status === "APPROVED"
+        );
+
+        setBusinesses(approvedBusinesses);
+
+        setBusinessId(listing.businessId || "");
+        setType(listing.type || "PRODUCT");
+        setTitle(listing.title || "");
+        setCategory(listing.category || "");
+        setDescription(listing.description || "");
+        setPrice(String(listing.price ?? ""));
+        setAvailability(listing.availability || "AVAILABLE");
+
+        const initialPhotos =
+          Array.isArray(listing.imageURLs) && listing.imageURLs.length > 0
+            ? listing.imageURLs.filter(Boolean).slice(0, MAX_LISTING_PHOTOS)
+            : listing.imageURL
+              ? [listing.imageURL]
+              : [];
+        setSelectedImages(initialPhotos);
+      } catch (error: any) {
+        if (mounted) {
+          Alert.alert(
+            "Error",
+            error.message || "Unable to load listing."
+          );
+        }
+      } finally {
+        if (mounted) {
+          setLoading(false);
+        }
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
   }, [id]);
 
-  const loadListing = async () => {
-    try {
-      setLoading(true);
-
-      if (!id || typeof id !== "string") {
-        throw new Error("Invalid listing ID.");
-      }
-
-      const [listing, businessData] = await Promise.all([
-        getListingById(id),
-        getMyBusinesses(),
-      ]);
-
-      const approvedBusinesses = businessData.filter(
-        (business: any) => business.status === "APPROVED"
-      );
-
-      setBusinesses(approvedBusinesses);
-
-      setBusinessId(listing.businessId || "");
-      setType(listing.type || "PRODUCT");
-      setTitle(listing.title || "");
-      setCategory(listing.category || "");
-      setDescription(listing.description || "");
-      setPrice(String(listing.price ?? ""));
-      setAvailability(listing.availability || "AVAILABLE");
-      setImageURL(listing.imageURL || null);
-
-    } catch (error: any) {
+  const selectImages = async () => {
+    const remaining = MAX_LISTING_PHOTOS - selectedImages.length;
+    if (remaining <= 0) {
       Alert.alert(
-        "Error",
-        error.message || "Unable to load listing."
+        "Photo Limit Reached",
+        `You can upload up to ${MAX_LISTING_PHOTOS} photos per listing.`
       );
-    } finally {
-      setLoading(false);
+      return;
     }
-  };
 
-  const selectImage = async () => {
     try {
       const permission =
         await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -98,24 +123,37 @@ export default function EditListingScreen() {
       if (!permission.granted) {
         Alert.alert(
           "Permission Required",
-          "Please allow photo library access to select an image."
+          "Please allow photo library access to select images."
         );
         return;
       }
 
-      const result =
-        await ImagePicker.launchImageLibraryAsync({
-          mediaTypes: ["images"],
-          allowsEditing: true,
-          aspect: [4, 3],
-          quality: 0.7,
-        });
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        allowsMultipleSelection: true,
+        selectionLimit: remaining,
+        quality: 0.75,
+      });
 
       if (!result.canceled && result.assets.length > 0) {
-        setNewImageUri(result.assets[0].uri);
+        const newUris = result.assets.map((asset) => asset.uri);
+        setSelectedImages((prev) =>
+          [...prev, ...newUris].slice(0, MAX_LISTING_PHOTOS)
+        );
       }
-    } catch (error) {
-      Alert.alert("Error", "Unable to select image.");
+    } catch {
+      Alert.alert("Error", "Unable to select images.");
+    }
+  };
+
+  const handleRemoveImage = (index: number) => {
+    setSelectedImages((prev) => prev.filter((_, idx) => idx !== index));
+  };
+
+  const handleTypeChange = (nextType: "PRODUCT" | "SERVICE") => {
+    if (nextType !== type) {
+      setType(nextType);
+      setCategory("");
     }
   };
 
@@ -161,10 +199,7 @@ export default function EditListingScreen() {
       };
 
       await updateListing(id as string, listingData);
-
-      if (newImageUri) {
-        await uploadListingImage(id as string, newImageUri);
-      }
+      await uploadListingImages(id as string, selectedImages);
 
       Alert.alert(
         "Success",
@@ -188,21 +223,32 @@ export default function EditListingScreen() {
 
   if (loading) {
     return (
-      <SafeAreaView style={styles.center}>
-        <ActivityIndicator size="large" color="#159B62" />
-        <Text style={styles.loadingText}>Loading listing...</Text>
+      <SafeAreaView
+        style={[styles.center, { backgroundColor: colors.background }]}
+      >
+        <StatusBar barStyle={colors.statusBarStyle} />
+        <ActivityIndicator size="large" color={colors.primary} />
+        <Text style={[styles.loadingText, { color: colors.textMuted }]}>
+          Loading listing...
+        </Text>
       </SafeAreaView>
     );
   }
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
+    <SafeAreaView
+      style={[styles.container, { backgroundColor: colors.background }]}
+    >
+      <StatusBar barStyle={colors.statusBarStyle} />
+
+      <View style={[styles.header, { borderBottomColor: colors.border }]}>
         <TouchableOpacity onPress={() => router.back()}>
-          <Ionicons name="arrow-back" size={25} color="#172B24" />
+          <Ionicons name="arrow-back" size={25} color={colors.text} />
         </TouchableOpacity>
 
-        <Text style={styles.headerTitle}>Edit Listing</Text>
+        <Text style={[styles.headerTitle, { color: colors.text }]}>
+          Edit Listing
+        </Text>
 
         <View style={{ width: 25 }} />
       </View>
@@ -211,84 +257,142 @@ export default function EditListingScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.content}
       >
-        <Text style={styles.sectionTitle}>Listing Image</Text>
-
-        <TouchableOpacity
-          style={styles.imageContainer}
-          onPress={selectImage}
-          activeOpacity={0.8}
-        >
-          {newImageUri || imageURL ? (
-            <Image
-              source={{ uri: newImageUri || imageURL || "" }}
-              style={styles.previewImage}
-            />
-          ) : (
-            <View style={styles.imagePlaceholder}>
-              <Ionicons
-                name="camera-outline"
-                size={40}
-                color="#159B62"
-              />
-              <Text style={styles.imagePlaceholderText}>
-                Add Listing Image
-              </Text>
-            </View>
-          )}
-
-          <View style={styles.imageEditIcon}>
-            <Ionicons name="camera" size={18} color="#FFFFFF" />
-          </View>
-        </TouchableOpacity>
-
-        <Text style={styles.label}>Business</Text>
-
-        <View style={styles.businessContainer}>
-          {businesses.map((business) => (
-            <TouchableOpacity
-              key={business.id}
-              style={[
-                styles.businessOption,
-                businessId === business.id &&
-                  styles.selectedOption,
-              ]}
-              onPress={() => setBusinessId(business.id)}
-            >
-              <Text
-                style={[
-                  styles.businessText,
-                  businessId === business.id &&
-                    styles.selectedText,
-                ]}
-              >
-                {business.name}
-              </Text>
-
-              {businessId === business.id && (
-                <Ionicons
-                  name="checkmark-circle"
-                  size={20}
-                  color="#159B62"
-                />
-              )}
-            </TouchableOpacity>
-          ))}
+        <View style={styles.photoHeaderRow}>
+          <Text style={[styles.sectionTitle, { color: colors.text }]}>
+            Listing Photos (Up to {MAX_LISTING_PHOTOS})
+          </Text>
+          <Text style={[styles.photoCounter, { color: colors.primary }]}>
+            {selectedImages.length}/{MAX_LISTING_PHOTOS}
+          </Text>
         </View>
 
-        <Text style={styles.label}>Listing Type</Text>
+        <View style={styles.photosGrid}>
+          {selectedImages.map((uri, index) => (
+            <View
+              key={`${uri}-${index}`}
+              style={[
+                styles.photoSlot,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                },
+              ]}
+            >
+              <Image source={{ uri }} style={styles.previewImage} />
+
+              {index === 0 && (
+                <View
+                  style={[
+                    styles.primaryBadge,
+                    { backgroundColor: colors.primary },
+                  ]}
+                >
+                  <Text style={styles.primaryBadgeText}>Cover</Text>
+                </View>
+              )}
+
+              <TouchableOpacity
+                style={styles.slotRemoveBtn}
+                onPress={() => handleRemoveImage(index)}
+              >
+                <Ionicons name="close" size={14} color="#FFFFFF" />
+              </TouchableOpacity>
+            </View>
+          ))}
+
+          {selectedImages.length < MAX_LISTING_PHOTOS && (
+            <TouchableOpacity
+              style={[
+                styles.addPhotoSlot,
+                {
+                  borderColor: colors.primary,
+                  backgroundColor: colors.primarySoft,
+                },
+              ]}
+              onPress={selectImages}
+            >
+              <Ionicons
+                name="camera-outline"
+                size={26}
+                color={colors.primary}
+              />
+              <Text style={[styles.addPhotoText, { color: colors.primary }]}>
+                Add Photo
+              </Text>
+              <Text style={[styles.addPhotoSub, { color: colors.textMuted }]}>
+                {selectedImages.length}/{MAX_LISTING_PHOTOS}
+              </Text>
+            </TouchableOpacity>
+          )}
+        </View>
+
+        <Text style={[styles.label, { color: colors.text }]}>Business</Text>
+
+        <View style={styles.businessContainer}>
+          {businesses.map((business) => {
+            const selected = businessId === business.id;
+            return (
+              <TouchableOpacity
+                key={business.id}
+                style={[
+                  styles.businessOption,
+                  {
+                    backgroundColor: colors.card,
+                    borderColor: colors.border,
+                  },
+                  selected && {
+                    borderColor: colors.primary,
+                    backgroundColor: colors.primarySoft,
+                  },
+                ]}
+                onPress={() => setBusinessId(business.id)}
+              >
+                <Text
+                  style={[
+                    styles.businessText,
+                    { color: colors.textSecondary },
+                    selected && {
+                      color: colors.primary,
+                      fontWeight: "700",
+                    },
+                  ]}
+                >
+                  {business.name}
+                </Text>
+
+                {selected && (
+                  <Ionicons
+                    name="checkmark-circle"
+                    size={20}
+                    color={colors.primary}
+                  />
+                )}
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        <Text style={[styles.label, { color: colors.text }]}>
+          Listing Type
+        </Text>
 
         <View style={styles.row}>
           <TouchableOpacity
             style={[
               styles.typeButton,
-              type === "PRODUCT" && styles.activeButton,
+              { borderColor: colors.border },
+              type === "PRODUCT" && {
+                backgroundColor: colors.primarySoft,
+                borderColor: colors.primary,
+              },
             ]}
-            onPress={() => setType("PRODUCT")}
+            onPress={() => handleTypeChange("PRODUCT")}
           >
             <Text
               style={[
                 styles.buttonText,
-                type === "PRODUCT" && styles.activeButtonText,
+                { color: colors.textSecondary },
+                type === "PRODUCT" && { color: colors.primary },
               ]}
             >
               Product
@@ -298,14 +402,19 @@ export default function EditListingScreen() {
           <TouchableOpacity
             style={[
               styles.typeButton,
-              type === "SERVICE" && styles.activeButton,
+              { borderColor: colors.border },
+              type === "SERVICE" && {
+                backgroundColor: colors.primarySoft,
+                borderColor: colors.primary,
+              },
             ]}
-            onPress={() => setType("SERVICE")}
+            onPress={() => handleTypeChange("SERVICE")}
           >
             <Text
               style={[
                 styles.buttonText,
-                type === "SERVICE" && styles.activeButtonText,
+                { color: colors.textSecondary },
+                type === "SERVICE" && { color: colors.primary },
               ]}
             >
               Service
@@ -313,56 +422,91 @@ export default function EditListingScreen() {
           </TouchableOpacity>
         </View>
 
-        <Text style={styles.label}>Title</Text>
+        <Text style={[styles.label, { color: colors.text }]}>Title</Text>
         <TextInput
-          style={styles.input}
+          style={[
+            styles.input,
+            {
+              backgroundColor: colors.card,
+              borderColor: colors.border,
+              color: colors.text,
+            },
+          ]}
           placeholder="Enter product or service name"
+          placeholderTextColor={colors.textMuted}
           value={title}
           onChangeText={setTitle}
         />
 
-        <Text style={styles.label}>Category</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="Enter category"
-          value={category}
-          onChangeText={setCategory}
+        <Text style={[styles.label, { color: colors.text }]}>Category</Text>
+        <CategoryPicker
+          listingType={type}
+          selectedCategory={category}
+          onSelectCategory={setCategory}
+          placeholder={
+            type === "PRODUCT"
+              ? "Select a product category"
+              : "Select a service category"
+          }
         />
 
-        <Text style={styles.label}>Description</Text>
+        <Text style={[styles.label, { color: colors.text }]}>Description</Text>
         <TextInput
-          style={[styles.input, styles.descriptionInput]}
+          style={[
+            styles.input,
+            styles.descriptionInput,
+            {
+              backgroundColor: colors.card,
+              borderColor: colors.border,
+              color: colors.text,
+            },
+          ]}
           placeholder="Describe your product or service"
+          placeholderTextColor={colors.textMuted}
           value={description}
           onChangeText={setDescription}
           multiline
           textAlignVertical="top"
         />
 
-        <Text style={styles.label}>Price (LKR)</Text>
+        <Text style={[styles.label, { color: colors.text }]}>Price (LKR)</Text>
         <TextInput
-          style={styles.input}
+          style={[
+            styles.input,
+            {
+              backgroundColor: colors.card,
+              borderColor: colors.border,
+              color: colors.text,
+            },
+          ]}
           placeholder="Enter price"
+          placeholderTextColor={colors.textMuted}
           value={price}
           onChangeText={setPrice}
           keyboardType="decimal-pad"
         />
 
-        <Text style={styles.label}>Availability</Text>
+        <Text style={[styles.label, { color: colors.text }]}>
+          Availability
+        </Text>
 
         <View style={styles.row}>
           <TouchableOpacity
             style={[
               styles.typeButton,
-              availability === "AVAILABLE" && styles.activeButton,
+              { borderColor: colors.border },
+              availability === "AVAILABLE" && {
+                backgroundColor: colors.primarySoft,
+                borderColor: colors.primary,
+              },
             ]}
             onPress={() => setAvailability("AVAILABLE")}
           >
             <Text
               style={[
                 styles.buttonText,
-                availability === "AVAILABLE" &&
-                  styles.activeButtonText,
+                { color: colors.textSecondary },
+                availability === "AVAILABLE" && { color: colors.primary },
               ]}
             >
               Available
@@ -372,15 +516,19 @@ export default function EditListingScreen() {
           <TouchableOpacity
             style={[
               styles.typeButton,
-              availability === "UNAVAILABLE" && styles.activeButton,
+              { borderColor: colors.border },
+              availability === "UNAVAILABLE" && {
+                backgroundColor: colors.primarySoft,
+                borderColor: colors.primary,
+              },
             ]}
             onPress={() => setAvailability("UNAVAILABLE")}
           >
             <Text
               style={[
                 styles.buttonText,
-                availability === "UNAVAILABLE" &&
-                  styles.activeButtonText,
+                { color: colors.textSecondary },
+                availability === "UNAVAILABLE" && { color: colors.primary },
               ]}
             >
               Unavailable
@@ -391,6 +539,7 @@ export default function EditListingScreen() {
         <TouchableOpacity
           style={[
             styles.saveButton,
+            { backgroundColor: colors.primary },
             saving && styles.disabledButton,
           ]}
           onPress={handleSave}
@@ -399,9 +548,7 @@ export default function EditListingScreen() {
           {saving ? (
             <ActivityIndicator color="#FFFFFF" />
           ) : (
-            <Text style={styles.saveButtonText}>
-              Save Changes
-            </Text>
+            <Text style={styles.saveButtonText}>Save Changes</Text>
           )}
         </TouchableOpacity>
 
@@ -414,17 +561,14 @@ export default function EditListingScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#FFFFFF",
   },
   center: {
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
   },
   loadingText: {
     marginTop: 12,
-    color: "#888888",
   },
   header: {
     flexDirection: "row",
@@ -433,28 +577,40 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 15,
     borderBottomWidth: 1,
-    borderBottomColor: "#EEEEEE",
   },
   headerTitle: {
     fontSize: 19,
     fontWeight: "800",
-    color: "#172B24",
   },
   content: {
     padding: 20,
   },
+  photoHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 12,
+  },
   sectionTitle: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#172B24",
+  },
+  photoCounter: {
+    fontSize: 12,
+    fontWeight: "800",
+  },
+  photosGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
     marginBottom: 12,
   },
-  imageContainer: {
-    height: 190,
-    borderRadius: 15,
+  photoSlot: {
+    width: "31%",
+    aspectRatio: 1,
+    borderRadius: 14,
+    borderWidth: 1,
     overflow: "hidden",
-    backgroundColor: "#EAF6EE",
-    marginBottom: 22,
     position: "relative",
   },
   previewImage: {
@@ -462,31 +618,51 @@ const styles = StyleSheet.create({
     height: "100%",
     resizeMode: "cover",
   },
-  imagePlaceholder: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  imagePlaceholderText: {
-    color: "#159B62",
-    marginTop: 8,
-    fontWeight: "600",
-  },
-  imageEditIcon: {
+  primaryBadge: {
     position: "absolute",
-    right: 12,
-    bottom: 12,
-    width: 38,
-    height: 38,
-    borderRadius: 20,
-    backgroundColor: "#159B62",
-    justifyContent: "center",
+    left: 6,
+    bottom: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  primaryBadgeText: {
+    color: "#FFFFFF",
+    fontSize: 9,
+    fontWeight: "800",
+  },
+  slotRemoveBtn: {
+    position: "absolute",
+    top: 6,
+    right: 6,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: "rgba(220, 38, 38, 0.9)",
     alignItems: "center",
+    justifyContent: "center",
+  },
+  addPhotoSlot: {
+    width: "31%",
+    aspectRatio: 1,
+    borderWidth: 1.5,
+    borderStyle: "dashed",
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+  },
+  addPhotoText: {
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  addPhotoSub: {
+    fontSize: 10,
+    fontWeight: "600",
   },
   label: {
     fontSize: 14,
     fontWeight: "700",
-    color: "#172B24",
     marginBottom: 9,
     marginTop: 15,
   },
@@ -496,23 +672,13 @@ const styles = StyleSheet.create({
   businessOption: {
     padding: 14,
     borderWidth: 1,
-    borderColor: "#EEEEEE",
     borderRadius: 10,
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
   },
-  selectedOption: {
-    borderColor: "#159B62",
-    backgroundColor: "#EAF6EE",
-  },
   businessText: {
-    color: "#444444",
     fontSize: 13,
-  },
-  selectedText: {
-    color: "#159B62",
-    fontWeight: "700",
   },
   row: {
     flexDirection: "row",
@@ -523,35 +689,22 @@ const styles = StyleSheet.create({
     padding: 14,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: "#DDDDDD",
     alignItems: "center",
   },
-  activeButton: {
-    backgroundColor: "#EAF6EE",
-    borderColor: "#159B62",
-  },
   buttonText: {
-    color: "#666666",
     fontWeight: "600",
-  },
-  activeButtonText: {
-    color: "#159B62",
   },
   input: {
     borderWidth: 1,
-    borderColor: "#E5E7EB",
     borderRadius: 10,
     paddingHorizontal: 14,
     paddingVertical: 13,
     fontSize: 14,
-    color: "#172B24",
-    backgroundColor: "#FFFFFF",
   },
   descriptionInput: {
     height: 110,
   },
   saveButton: {
-    backgroundColor: "#159B62",
     padding: 16,
     borderRadius: 12,
     alignItems: "center",
